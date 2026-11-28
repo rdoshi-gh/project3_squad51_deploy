@@ -1,4 +1,3 @@
-
 (() => {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     const inputSelector = 'input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="tel"], input[type="url"], textarea';
@@ -124,7 +123,7 @@
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'voice-input-button';
-        button.textContent = '🎙';
+        button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
         button.title = 'Start voice typing';
         button.setAttribute('aria-label', 'Start voice typing');
         button.setAttribute('aria-pressed', 'false');

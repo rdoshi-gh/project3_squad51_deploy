@@ -22,7 +22,45 @@
     <% if (signinError) { %><p class="kiosk-signin-error" role="alert"><%= signinError %></p><% } %>
     <main id="kiosk-welcome-screen" class="kiosk-welcome-screen">
         <section class="kiosk-welcome-card" aria-labelledby="kiosk-welcome-title">
-            <div class="kiosk-welcome-art" aria-hidden="true"><span>✿</span><div class="welcome-cup"><i></i><b>● ● ●</b></div></div>
+            <div class="kiosk-welcome-art" aria-hidden="true">
+                <svg class="kiosk-simple-cup" viewBox="0 0 240 280">
+                    <g class="kiosk-cup-orbit" fill="none" stroke="#6f9b7c" stroke-width="2.5" opacity="0.8">
+                        <ellipse cx="120" cy="165" rx="103" ry="38" transform="rotate(-25 120 165)"/>
+                    </g>
+                    
+                    <g fill="#6f9b7c">
+                        <g transform="translate(29 117)">
+                            <ellipse cx="0" cy="-4" rx="3.5" ry="5"/>
+                            <ellipse cx="4" cy="0" rx="5" ry="3.5"/>
+                            <ellipse cx="0" cy="4" rx="3.5" ry="5"/>
+                            <ellipse cx="-4" cy="0" rx="5" ry="3.5"/>
+                            <circle cx="0" cy="0" r="2" fill="#e8f0e8"/>
+                        </g>
+                        <g transform="translate(211 211) scale(.8)">
+                            <ellipse cx="0" cy="-4" rx="3.5" ry="5"/>
+                            <ellipse cx="4" cy="0" rx="5" ry="3.5"/>
+                            <ellipse cx="0" cy="4" rx="3.5" ry="5"/>
+                            <ellipse cx="-4" cy="0" rx="5" ry="3.5"/>
+                            <circle cx="0" cy="0" r="2" fill="#e8f0e8"/>
+                        </g>
+                    </g>
+                    <path d="M116 72 L145 14" stroke="#789b80" stroke-width="12" stroke-linecap="round"/>
+                    <path d="M66 112 H174 L162 247 Q161 251 151 251 H89 Q80 251 79 247 Z" fill="#c69a69"/>
+                    <path d="M66 112 H174 L171 145 H69 Z" fill="#b88754"/>
+                    <path d="M61 76 H179 L164 242 Q162 254 150 254 H90 Q78 254 76 242 Z" fill="none" stroke="#285b43" stroke-width="7" stroke-linejoin="round"/>
+                    <path d="M61 76 H179 V91 Q179 98 171 98 H69 Q61 98 61 91 Z" fill="#285b43"/>
+                    <g fill="#5a3d29">
+                        <circle cx="96" cy="216" r="9"/>
+                        <circle cx="121" cy="229" r="9"/>
+                        <circle cx="145" cy="211" r="9"/>
+                        <circle cx="111" cy="198" r="9"/>
+                        <circle cx="137" cy="187" r="9"/>
+                    </g>
+                    <rect x="91" y="151" width="58" height="38" rx="8" fill="#e8f0e8"/>
+                    <text x="120" y="166" text-anchor="middle" font-size="9" font-weight="700" fill="#285b43" letter-spacing="1">POPPING</text>
+                    <text x="120" y="180" text-anchor="middle" font-size="8" font-weight="600" fill="#285b43" letter-spacing="1">BOBA</text>
+                </svg>
+            </div>
             <div class="kiosk-welcome-copy">
                 <p class="kiosk-eyebrow" data-i18n="welcome.eyebrow">WELCOME TO POPPING BOBA</p>
                 <h1 id="kiosk-welcome-title" data-i18n="welcome.title">A little boba,<br><em>a lot of joy.</em></h1>
@@ -56,7 +94,45 @@
                 <%- include('partials/weather') %>
                 <a class="kiosk-hero-cta" href="#kiosk-menu">Find Your Drink <span aria-hidden="true">↓</span></a>
             </div>
-            <div class="kiosk-hero-art" aria-hidden="true"></div>
+            <div class="kiosk-hero-art" aria-hidden="true">
+                <svg class="kiosk-simple-cup kiosk-hero-cup" viewBox="0 0 240 280">
+                    <g class="kiosk-cup-orbit" fill="none" stroke="#6f9b7c" stroke-width="2.5" opacity="0.8">
+                        <ellipse cx="120" cy="165" rx="103" ry="38" transform="rotate(-25 120 165)"/>
+                    </g>
+                    
+                    <g fill="#6f9b7c">
+                        <g transform="translate(29 117)">
+                            <ellipse cx="0" cy="-4" rx="3.5" ry="5"/>
+                            <ellipse cx="4" cy="0" rx="5" ry="3.5"/>
+                            <ellipse cx="0" cy="4" rx="3.5" ry="5"/>
+                            <ellipse cx="-4" cy="0" rx="5" ry="3.5"/>
+                            <circle cx="0" cy="0" r="2" fill="#e8f0e8"/>
+                        </g>
+                        <g transform="translate(211 211) scale(.8)">
+                            <ellipse cx="0" cy="-4" rx="3.5" ry="5"/>
+                            <ellipse cx="4" cy="0" rx="5" ry="3.5"/>
+                            <ellipse cx="0" cy="4" rx="3.5" ry="5"/>
+                            <ellipse cx="-4" cy="0" rx="5" ry="3.5"/>
+                            <circle cx="0" cy="0" r="2" fill="#e8f0e8"/>
+                        </g>
+                    </g>
+                    <path d="M116 72 L145 14" stroke="#789b80" stroke-width="12" stroke-linecap="round"/>
+                    <path d="M66 112 H174 L162 247 Q161 251 151 251 H89 Q80 251 79 247 Z" fill="#c69a69"/>
+                    <path d="M66 112 H174 L171 145 H69 Z" fill="#b88754"/>
+                    <path d="M61 76 H179 L164 242 Q162 254 150 254 H90 Q78 254 76 242 Z" fill="none" stroke="#285b43" stroke-width="7" stroke-linejoin="round"/>
+                    <path d="M61 76 H179 V91 Q179 98 171 98 H69 Q61 98 61 91 Z" fill="#285b43"/>
+                    <g fill="#5a3d29">
+                        <circle cx="96" cy="216" r="9"/>
+                        <circle cx="121" cy="229" r="9"/>
+                        <circle cx="145" cy="211" r="9"/>
+                        <circle cx="111" cy="198" r="9"/>
+                        <circle cx="137" cy="187" r="9"/>
+                    </g>
+                    <rect x="91" y="151" width="58" height="38" rx="8" fill="#e8f0e8"/>
+                    <text x="120" y="166" text-anchor="middle" font-size="9" font-weight="700" fill="#285b43" letter-spacing="1">POPPING</text>
+                    <text x="120" y="180" text-anchor="middle" font-size="8" font-weight="600" fill="#285b43" letter-spacing="1">BOBA</text>
+                </svg>
+            </div>
         </section>
         <div data-reward-progress hidden></div>
         <section id="kiosk-menu" class="kiosk-menu-section" aria-labelledby="kiosk-menu-title">
