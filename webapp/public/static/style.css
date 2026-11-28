@@ -59,7 +59,7 @@ th, td { padding: 15px 12px; vertical-align: middle; }
 th:first-child, td:first-child { padding-left: 0; }
 td { border-bottom: 1px solid #d0d0d0; }
 tr:last-child td { border-bottom: 0; }
-.table-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.table-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .table-actions button { min-height: 36px; padding: 7px 16px; font-size: 14px; }
 .sort-button { border-radius: 0; background: transparent; min-height: 36px; padding: 0; font-weight: 600; justify-content: start; }
 .sort-button:hover { background: transparent; text-decoration: underline; }
