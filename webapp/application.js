@@ -90,13 +90,28 @@ function createApp({ db = defaultDb, secret = process.env.SESSION_SECRET, app = 
     })));
     app.get('/api/login-employees', route(async (req, res) => {
         if (!['cashier', 'manager'].includes(req.query.view)) throw new InputError('Choose a valid employee view.');
-        res.json(await db.query(`SELECT employee_id, name, role FROM employees ${req.query.view === 'manager' ? "WHERE LOWER(role) = 'manager'" : ''} ORDER BY name, employee_id`));
+        const filter = req.query.view === 'manager'
+            ? "WHERE LOWER(role) = 'manager'"
+            : "WHERE LOWER(TRIM(name)) <> 'kiosk'";
+
+        res.json(await db.query(
+            `SELECT employee_id, name, role FROM employees ${filter} ORDER BY name, employee_id`
+        ));
     }));
     app.post('/api/session', route(async (req, res) => {
         const view = req.body.view;
         if (!['cashier', 'manager'].includes(view)) throw new InputError('Choose a valid employee view.');
-        const [employee] = await db.query('SELECT employee_id, name, role FROM employees WHERE employee_id = $1', [id(req.body.employeeId)]);
-        if (!employee || (view === 'manager' && employee.role.toLowerCase() !== 'manager')) throw new InputError('Select an employee with the required role.', 403);
+        const [employee] = await db.query(
+            'SELECT employee_id, name, role FROM employees WHERE employee_id = $1',
+            [id(req.body.employeeId)]
+        );
+        if (
+            !employee ||
+            (view === 'manager' && employee.role.toLowerCase() !== 'manager') ||
+            (view === 'cashier' && employee.name.trim().toLowerCase() === 'kiosk')
+        ) {
+            throw new InputError('This employee cannot log in to this view.', 403);
+        }
         session.signIn(res, employee, view);
         res.json({ location: `/${view}` });
     }));

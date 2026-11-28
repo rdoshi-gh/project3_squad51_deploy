@@ -73,13 +73,17 @@
     const lineCents = line => drinkCents(line) + line.toppings.reduce((sum, id) => sum + cents(findItem(id)), 0);
     const cartCents = () => cart.reduce((sum, line) => sum + lineCents(line) * line.quantity, 0);
     const drinkArt = item => {
-        const category = String(item.category).toLowerCase();
-        if (category.includes('fruit') || /mango|strawberry|peach|lychee|passion/i.test(item.name)) return '🍓';
-        if (category.includes('coffee') || /coffee|espresso|mocha/i.test(item.name)) return '🧋';
-        if (category.includes('matcha') || /matcha|green tea/i.test(item.name)) return '🍵';
-        if (/lemon|tea|jasmine|oolong/i.test(item.name)) return '🍃';
-        return '🥤';
-    };
+    const category = String(item.category || '').toLowerCase();
+
+    if (category.includes('seasonal')) return '✨';
+    if (category.includes('hot')) return '☕';
+    if (category.includes('coffee')) return '☕';
+    if (category.includes('milk tea')) return '🧋';
+    if (category.includes('matcha')) return '🍵';
+    if (category.includes('fruit tea')) return '🍹';
+
+    return '🥤';
+};
     const optionsText = line => `${line.size || 'Regular'} · ${line.sweetness}% sweetness · ${line.ice === 'No' ? 'No ice' : `${line.ice} ice`}${line.toppings.length ? ` · ${line.toppings.map(id => findItem(id)?.name).filter(Boolean).join(', ')}` : ''}`;
     function announce(text) { document.getElementById('kiosk-announcement').textContent = text; }
     function showDialog(title, content) {

@@ -60,7 +60,7 @@ th:first-child, td:first-child { padding-left: 0; }
 td { border-bottom: 1px solid #d0d0d0; }
 tr:last-child td { border-bottom: 0; }
 .table-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.table-actions button { min-height: 36px; padding: 7px 16px; font-size: 14px; }
+.table-actions button { min-height: 36px; padding: 7px 12px; font-size: 14px; }
 .sort-button { border-radius: 0; background: transparent; min-height: 36px; padding: 0; font-weight: 600; justify-content: start; }
 .sort-button:hover { background: transparent; text-decoration: underline; }
 .empty { color: #555; padding: 24px 0; }
@@ -134,6 +134,7 @@ legend { font-weight: 600; padding: 0 8px; }
 .kiosk-page { --k-green: #285b43; --k-green-dark: #1d4633; --k-light-green: #e8f0e8; --k-ink: #26332b; --k-muted: #718076; --k-border: #e3e8e1; background: #f6f7f2; color: var(--k-ink); padding-bottom: 112px; }
 .kiosk-page button, .kiosk-page input, .kiosk-page a { font: inherit; }
 .kiosk-page button:focus-visible, .kiosk-page a:focus-visible, .kiosk-page input:focus-visible { outline: 3px solid #8eae94; outline-offset: 3px; }
+.kiosk-search input:focus-visible { outline: 2px solid #8eae94; outline-offset: 0; }
 .kiosk-page [hidden] { display: none !important; }
 .kiosk-skip-link { position: absolute; z-index: 20; top: -60px; left: 12px; padding: 10px 14px; background: white; color: var(--k-ink); }
 .kiosk-skip-link:focus { top: 12px; }
@@ -198,8 +199,9 @@ legend { font-weight: 600; padding: 0 8px; }
 .kiosk-categories button:hover { border-color: #9bb59e; background: #f0f5ef; }
 .kiosk-categories button[aria-pressed="true"] { border-color: var(--k-green); background: var(--k-green); color: white; }
 .kiosk-search { display: flex; align-items: center; gap: 7px; width: min(290px,100%); padding-left: 13px; border: 1px solid #e1e7df; border-radius: 22px; background: white; color: #829087; }
-.kiosk-search:focus-within { border-color: #8eae94; box-shadow: 0 0 0 3px #285b4310; }
+.kiosk-search:focus-within { border-color: #8eae94; box-shadow: 0 0 0 2px #8eae94; }
 .kiosk-search input { min-width: 0; min-height: 40px; padding: 8px 12px 8px 2px; border: 0; border-radius: inherit; background: transparent; font-size: 13px; }
+.kiosk-page .kiosk-search input:focus-visible { outline: none; }
 .kiosk-menu-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 15px; }
 .kiosk-drink-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 230px; padding: 15px; border: 1px solid #e6ebe4; border-radius: 14px; background: white; box-shadow: 0 4px 15px #263d2b06; transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
 .kiosk-drink-card:hover { transform: translateY(-3px); border-color: #cbdacb; box-shadow: 0 11px 24px #263d2b10; }
@@ -401,3 +403,6 @@ legend { font-weight: 600; padding: 0 8px; }
 .kiosk-search .voice-input-button svg { display: block; width: 18px; height: 18px; flex: 0 0 18px; }
 .kiosk-search .voice-input-button.voice-input-active { background: #b9e2bd; }
 .kiosk-search .voice-input-button:focus-visible { outline: 2px solid #285b43; outline-offset: 2px; }
+
+body:not(.kiosk-page) .portal-back { border-color: #777; color: #444; }
+body:not(.kiosk-page) .portal-back:hover { background: #444; color: white; }
