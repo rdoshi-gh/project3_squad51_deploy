@@ -330,10 +330,10 @@ legend { font-weight: 600; padding: 0 8px; }
 
 /* Rewards leaderboard uses the customer kiosk's colors and controls. */
 .leaderboard-page { padding-bottom: 32px; }
-.leaderboard-nav { display: flex; flex-wrap: wrap; gap: 10px; }
+.leaderboard-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-end: auto; }
 .leaderboard-main { max-width: 1000px; }
-.leaderboard-intro { padding: 28px 0 32px; max-width: 700px; }
-.leaderboard-intro h1 { margin: 12px 0 18px; font-size: clamp(34px,5vw,52px); line-height: 1.1; letter-spacing: -1.3px; }
+.leaderboard-intro { padding: 12px 0 24px; max-width: 700px; }
+.leaderboard-intro h1 { margin: 10px 0 14px; font-size: clamp(34px,5vw,52px); line-height: 1.1; letter-spacing: -1.3px; }
 .leaderboard-intro h1 em { color: var(--k-green); font-style: normal; }
 .leaderboard-intro p { line-height: 1.65; }
 .leaderboard-explanation, .leaderboard-footnote { color: #526157; font-size: 14px; }
@@ -357,6 +357,7 @@ legend { font-weight: 600; padding: 0 8px; }
 .leaderboard-footnote { margin: 18px 0 0; }
 .leaderboard-message { padding: 24px 0; line-height: 1.6; }
 .leaderboard-signin p { margin: 12px 0; line-height: 1.6; }
+.leaderboard-signin .kiosk-rewards-signin { width: fit-content; }
 .leaderboard-rank-summary { margin-bottom: 18px; padding: 12px 16px; border: 1px solid var(--k-border); border-radius: 10px; background: #f8faf7; }
 .leaderboard-metrics { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; }
 .leaderboard-metrics > div, .leaderboard-balance { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
@@ -371,9 +372,9 @@ legend { font-weight: 600; padding: 0 8px; }
 .leaderboard-name-form .leaderboard-footnote { margin-top: 0; }
 .leaderboard-signout { margin-top: 18px; }
 @media (max-width: 700px) {
-    .leaderboard-page .kiosk-topbar { flex-wrap: wrap; gap: 12px; padding: 14px 20px; }
     .leaderboard-nav { order: 3; width: 100%; }
-    .leaderboard-table th, .leaderboard-table td { padding: 16px 8px; }
+    .leaderboard-intro { padding-top: 4px; }
+    .leaderboard-table th, .leaderboard-table td { padding: 14px 8px; }
     .leaderboard-rank { width: auto; }
     .leaderboard-you-label { margin: 6px 0 0; }
     .leaderboard-name-form button { width: 100%; }

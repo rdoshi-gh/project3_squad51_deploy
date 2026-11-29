@@ -7,8 +7,8 @@
             <span translate="no"><strong>Popping</strong><small>BOBA & TEA</small></span>
         </a>
         <nav class="leaderboard-nav" aria-label="Customer navigation">
-            <a class="portal-back" href="/kiosk">Back to menu</a>
             <a class="portal-back" href="/">Back to Portal</a>
+            <a class="portal-back" href="/kiosk">Order drinks</a>
         </nav>
         <%- include('partials/accessibility') %>
     </header>
@@ -54,7 +54,7 @@
             <h2 id="leaderboard-join-title">Make your next sip count.</h2>
             <p>Sign in with Google to earn Lifetime Points with your orders.</p>
             <% if (googleEnabled) { %>
-            <a class="kiosk-hero-cta" href="/auth/google/customer?returnTo=/leaderboard">Sign in with Google</a>
+            <a class="kiosk-rewards-signin" href="/auth/google/customer?returnTo=/leaderboard">Sign in with Google</a>
             <% } else { %>
             <p>Google sign-in is currently unavailable. You can still browse the leaderboard and order as a guest.</p>
             <% } %>
