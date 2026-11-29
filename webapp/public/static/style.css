@@ -351,8 +351,9 @@ legend { font-weight: 600; padding: 0 8px; }
 .leaderboard-rank { width: 80px; color: var(--k-green); font-weight: 700; }
 .leaderboard-name { overflow-wrap: anywhere; }
 .leaderboard-points { font-weight: 700; font-variant-numeric: tabular-nums; }
-.leaderboard-you { background: var(--k-light-green); }
-.leaderboard-you-label { display: inline-block; margin-left: 10px; padding: 3px 9px; border: 1px solid currentColor; border-radius: 20px; color: var(--k-green); font-size: 12px; }
+.leaderboard-you > * { background: var(--k-light-green); }
+.leaderboard-you .leaderboard-rank { box-shadow: inset 3px 0 var(--k-green); }
+.leaderboard-you-label { display: inline-block; margin-left: 10px; padding: 3px 9px; border: 1px solid var(--k-green); border-radius: 20px; background: var(--k-green); color: white; font-size: 12px; }
 .leaderboard-footnote { margin: 18px 0 0; }
 .leaderboard-message { padding: 24px 0; line-height: 1.6; }
 .leaderboard-signin p { margin: 12px 0; line-height: 1.6; }
@@ -361,6 +362,7 @@ legend { font-weight: 600; padding: 0 8px; }
 .leaderboard-metrics > div, .leaderboard-balance { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .leaderboard-metrics dt, .leaderboard-balance span { color: #526157; font-size: 14px; }
 .leaderboard-metrics dd, .leaderboard-balance strong { margin: 0; color: var(--k-green); font-weight: 700; overflow-wrap: anywhere; }
+.leaderboard-balance { width: fit-content; padding: 8px 12px; border: 1px solid var(--k-border); border-radius: 18px; }
 .leaderboard-rank-summary .leaderboard-footnote { margin-top: 8px; }
 .leaderboard-name-form { display: flex; flex-wrap: wrap; align-items: start; gap: 16px; margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--k-border); }
 .leaderboard-name-form .field { flex: 1 1 260px; }
