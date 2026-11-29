@@ -212,12 +212,12 @@
                 make('div', { class: 'kiosk-reward-options' }, options)));
         };
         const error = make('p', { class: 'kiosk-message', role: 'alert' });
-        const place = make('button', { type: 'button', class: 'kiosk-primary', onclick: () => placeOrder(error, place), disabled: busy }, 'Place order');
+        const place = make('button', { type: 'button', class: 'kiosk-primary', onclick: () => placeOrder(error, place, renderLines), disabled: busy }, 'Place order');
         const total = make('strong', {}, '');
         const content = make('div', { class: 'kiosk-form-stack' }, list, rewardsHost, error, subtotalRow, discountRow, make('div', { class: 'kiosk-grand-total' }, make('span', {}, 'Order total'), total), make('div', { class: 'kiosk-dialog-actions' }, button('Keep browsing', () => dialog.close()), place));
         renderLines(); showDialog('One last look', content);
     }
-    async function placeOrder(error, submit) {
+    async function placeOrder(error, submit, renderLines) {
         if (busy) return;
         busy = true; submit.disabled = true; drawCartSummary(); error.textContent = '';
         try {
@@ -232,8 +232,14 @@
             const pointsNote = rewarded ? `${redeemedNote}You earned ${pluralPoints(result.pointsEarned)} and now have ${result.points}.` : '';
             const confirmation = make('div', { class: 'kiosk-form-stack' }, make('p', {}, 'Thank you! Your order has been sent to our team.'), ...(rewarded ? [make('p', { class: 'kiosk-points-earned' }, pointsNote)] : []), make('div', { class: 'kiosk-grand-total' }, make('span', {}, `Order #${result.order_id}`), make('strong', {}, money(result.total))), make('div', { class: 'kiosk-dialog-actions' }, button('Start a new order', restart, true)));
             showDialog('You made a good choice!', confirmation); announce(`Order ${result.order_id} placed successfully. ${pointsNote}`);
-        } catch (err) { error.textContent = err.message; loadRewards(); }
-        finally { busy = false; drawCartSummary(); }
+        } catch (err) {
+            error.textContent = err.message;
+            await loadRewards();
+        } finally {
+            busy = false;
+            drawCartSummary();
+            if (submit.isConnected) renderLines();
+        }
     }
     document.getElementById('kiosk-name-form').addEventListener('submit', event => {
         event.preventDefault(); nameError.textContent = '';

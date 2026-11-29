@@ -10,11 +10,11 @@ const menu = [
 ];
 
 // Fake transaction client. `balance` is the customer's current points; the guarded UPDATE mimics Postgres.
-function rewardsDb(balance, lifetimePoints = 0) {
+function rewardsDb(balance, lifetimePoints = 0, menuItems = menu) {
     const calls = [];
     const client = { query: async (sql, values) => {
         calls.push({ sql, values });
-        if (sql.includes('FROM menu_items')) return { rows: menu };
+        if (sql.includes('FROM menu_items')) return { rows: menuItems };
         if (sql.includes('FROM recipes')) return { rows: [] };
         if (sql.includes('FROM inventory_items')) return { rows: [] };
         if (sql.includes('UPDATE customers')) {
@@ -54,6 +54,18 @@ test('redeeming spends points, discounts the order, and earns on the amount paid
     assert.equal(result.points, 25);
     const insert = db.calls.find(call => call.sql.includes('INSERT INTO customer_orders'));
     assert.equal(insert.values[2], 15, 'total_price stores what the customer paid');
+});
+
+test('archiving a drink or topping in a cart rejects checkout before spending rewards', async () => {
+    const lines = [{ menuItemId: 1, quantity: 2, toppings: [2] }];
+    for (const [archivedId, message] of [[1, /Classic Milk Tea.*Remove it/], [2, /Boba.*remove this topping/]]) {
+        const menuItems = menu.map(item => ({ ...item, is_active: item.menu_item_id !== archivedId }));
+        const db = rewardsDb(60, 100, menuItems);
+        await assert.rejects(saveOrder(db, 6, lines, '', { customerId: 3, rewardId: 'save-5' }),
+            error => error.status === 409 && message.test(error.message));
+        assert.equal(db.calls.some(({ sql }) => /UPDATE customers|INSERT INTO customer_orders|UPDATE inventory_items/.test(sql)), false);
+        assert.deepEqual(await db.query('SELECT points FROM customers'), [{ points: 60 }]);
+    }
 });
 
 test('redeeming without enough points fails before any order rows are written', async () => {

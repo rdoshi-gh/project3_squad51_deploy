@@ -97,6 +97,12 @@ are rejected; consecutive shifts are allowed. Hours do not deduct breaks.
 
 ## Database behavior and limits inherited from Project 2
 
+For an existing database without menu item status, apply
+`database/add_menu_item_status.sql` before using the current app. Managers can
+archive menu items without affecting order history. Checkout asks customers or
+cashiers to remove drinks or toppings that became unavailable after they opened
+the menu.
+
 The app uses `employees`, `customer_orders`, `order_items`, `menu_items`,
 `inventory_items`, `recipes`, and `reorder_requests` with the existing columns.
 ID allocation uses a transaction-scoped PostgreSQL advisory lock because the

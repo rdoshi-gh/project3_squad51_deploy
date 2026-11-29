@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS menu_items (
     menu_item_id  INTEGER       PRIMARY KEY,
     name          TEXT          NOT NULL,
     category      TEXT          NOT NULL,
-    price         NUMERIC(6,2)  NOT NULL
+    price         NUMERIC(6,2)  NOT NULL,
+    is_active     BOOLEAN       NOT NULL DEFAULT TRUE
 );
 
 CREATE TABLE IF NOT EXISTS inventory_items (
