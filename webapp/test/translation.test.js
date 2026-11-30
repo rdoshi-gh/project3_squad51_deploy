@@ -13,10 +13,17 @@ function request(handler, texts, target = 'es', ip = 'test') {
 }
 const providerResponse = text => ({ ok: true, json: async () => ({ responseStatus: 200, responseData: { translatedText: text } }) });
 
-test('public translation route works without an employee session or database access', async t => {
-    const server = createApp({ env: { MYMEMORY_EMAIL: 'translator@example.com' }, db: { query: () => { throw new Error('No database access expected'); } },
+test('public translation route uses MyMemory even when TAMU chatbot credentials are configured', async t => {
+    const server = createApp({ env: { MYMEMORY_EMAIL: 'translator@example.com',
+        TAMUS_AI_CHAT_API_KEY: 'chatbot-only-key', TAMUS_AI_CHAT_API_ENDPOINT: 'https://chat-api.tamu.ai/', TAMUS_AI_CHAT_MODEL: 'chatbot-model'
+    }, db: { query: async sql => {
+        assert.match(sql, /translation_cache/, 'translation never reads employee or customer tables');
+        return [];
+    } },
         translationFetch: async url => {
+            assert.equal(new URL(url).origin, 'https://api.mymemory.translated.net');
             assert.equal(new URL(url).searchParams.get('de'), 'translator@example.com');
+            assert.ok(!url.includes('chatbot-only-key'));
             return providerResponse('Té nuevo');
         } }).listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
@@ -74,7 +81,7 @@ test('failed/quota-limited segments can be retried while successful segments sta
     assert.equal(calls, 3);
 });
 
-test('translation cache expires and per-client requests are bounded', async () => {
+test('successful translations do not expire and per-client requests are bounded', async () => {
     let time = 0, calls = 0;
     const handler = createTranslator({ now: () => time, fetchImpl: async () => { calls++; return providerResponse('Té'); } });
     for (let i = 0; i < 30; i++) await request(handler, ['Tea']);
@@ -82,7 +89,39 @@ test('translation cache expires and per-client requests are bounded', async () =
     assert.equal(calls, 1);
     time = 86400001;
     await request(handler, ['Tea']);
-    assert.equal(calls, 2);
+    assert.equal(calls, 1);
+});
+
+test('durable translations survive a fresh server instance and remain usable during provider cooldown', async () => {
+    const saved = new Map();
+    let calls = 0, writes = 0;
+    const store = {
+        read: async texts => texts.filter(text => saved.has(text)).map(text => ({ source_text: text, translated_text: saved.get(text) })),
+        write: async entries => { writes++; entries.forEach(([source, value]) => saved.set(source, value)); }
+    };
+    const first = createTranslator({ store, fetchImpl: async () => { calls++; return providerResponse('Té'); } });
+    await request(first, ['Tea', 'Tea']);
+    assert.equal(calls, 1);
+    assert.equal(writes, 1);
+    const second = createTranslator({ store, logger: { warn() {} }, fetchImpl: async () => {
+        calls++;
+        return { ok: false, status: 429, headers: new Headers({ 'Retry-After': '86400' }) };
+    } });
+    assert.deepEqual(await request(second, ['Unknown drink']), { translations: [null], retryAfterSeconds: 86400 });
+    assert.deepEqual(await request(second, ['Tea']), { translations: ['Té'] });
+    assert.equal(calls, 2, 'saved translations never call the limited provider');
+    assert.equal(writes, 1, 'database hits are not written again');
+    assert.ok(!saved.has('Unknown drink'), 'failed translations are never persisted');
+});
+
+test('a storage outage does not discard successful provider translations or expose SQL errors', async () => {
+    const logs = [];
+    const broken = async () => { throw new Error('PrivateText private@example.com connection secret'); };
+    const handler = createTranslator({ store: { read: broken, write: broken },
+        logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => providerResponse('Té') });
+    assert.deepEqual(await request(handler, ['PrivateText']), { translations: ['Té'] });
+    assert.equal(logs.length, 2);
+    assert.doesNotMatch(logs.join(' '), /PrivateText|private@example|secret/);
 });
 
 test('deployment diagnostics identify connection failures without leaking email, URLs, or text', async () => {
@@ -154,7 +193,7 @@ async function waitFor(check) {
     assert.fail('Timed out waiting for translation');
 }
 
-async function kiosk(t, { fail = false, saved = 'en', defer = false } = {}) {
+async function kiosk(t, { fail = false, saved = 'en', defer = false, translations } = {}) {
     const html = await ejs.renderFile(path.join(__dirname, '../views/kiosk.ejs'), {
         customer: { firstName: 'Private Name', points: 12 }, googleEnabled: false, signinError: ''
     });
@@ -174,6 +213,7 @@ async function kiosk(t, { fail = false, saved = 'en', defer = false } = {}) {
     w.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     w.HTMLDialogElement.prototype.close = function () { this.open = false; };
     w.localStorage.setItem('pos-accessibility-settings', JSON.stringify({ language: saved }));
+    if (translations !== undefined) w.localStorage.setItem('pos-translations-en-es-v1', translations);
     w.fetch = async (url, options) => {
         if (url === '/api/kiosk/menu') return { ok: true, json: async () => menu };
         if (url === '/api/kiosk/orders') { orders.push(JSON.parse(options.body)); return { ok: true, json: async () => ({ order_id: 9, total: 5.50 }) }; }
@@ -242,6 +282,31 @@ test('translation failure leaves English usable, offers retry, and recovers with
     ui.recover(); ui.d.getElementById('translation-retry').click();
     await waitFor(() => ui.d.querySelector('.kiosk-drink-card h3').textContent === 'Té de guayaba nuevo');
     assert.equal(ui.d.getElementById('translation-retry').hidden, true);
+});
+
+test('a fresh page reuses browser translations when the provider is unavailable', async t => {
+    const first = await kiosk(t, { saved: 'es' });
+    await waitFor(() => first.d.querySelector('.kiosk-drink-card h3').textContent === 'Té de guayaba nuevo'
+        && first.d.getElementById('translation-feedback').hidden);
+    const translations = first.w.localStorage.getItem('pos-translations-en-es-v1');
+    assert.ok(JSON.parse(translations).some(([source]) => source === 'New Guava Tea'));
+    assert.ok(!translations.includes('Private Name'));
+    const second = await kiosk(t, { saved: 'es', fail: true, translations });
+    await waitFor(() => second.d.querySelector('.kiosk-drink-card h3').textContent === 'Té de guayaba nuevo');
+    assert.equal(second.batches.length, 0, 'cached text needs no translation request on reload');
+    assert.equal(second.d.getElementById('translation-feedback').hidden, true);
+    second.language('en');
+    assert.equal(second.d.querySelector('.kiosk-drink-card h3').textContent, 'New Guava Tea');
+});
+
+test('malformed browser storage is ignored and cannot replace reviewed labels', async t => {
+    for (const translations of ['invalid json', '{"bad":"shape"}', JSON.stringify([
+        ['Sweetness', 'Wrong label'], ['New Guava Tea', null], [null, 'Invalid source'], ['Tea', '']
+    ])]) {
+        const ui = await kiosk(t, { saved: 'es', translations });
+        await waitFor(() => ui.d.querySelector('.kiosk-drink-card h3').textContent === 'Té de guayaba nuevo');
+        assert.equal(ui.w.POSLanguage.label('Sweetness'), 'Dulzor');
+    }
 });
 
 test('provider cooldown disables Retry, keeps successful translations, and allows recovery without resetting the cart', async t => {
