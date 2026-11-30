@@ -62,3 +62,76 @@ test('read-only profile dialogs retain a single Close control', async t => {
     ui.findButton('Close').click();
     assert.equal(ui.dialog.open, false);
 });
+
+test('cashier sizes change the price, stay on separate lines, and are sent at checkout', async t => {
+    const menu = [
+        { menu_item_id: 1, name: 'Classic Milk Tea', category: 'Milk Tea', price: '5.26' },
+        { menu_item_id: 20, name: 'Tapioca Pearls', category: 'Topping', price: '0.75' }
+    ];
+    const ui = await createUi({ fetch: async url => url === '/api/menu' ? response(menu) : response({ order_id: 9, total: 18.85 }, 201) });
+    t.after(() => ui.dom.window.close());
+    ui.run('cashier');
+    await flush();
+    const total = () => ui.document.getElementById('order-total').textContent;
+    function add(size, topping = false) {
+        ui.document.querySelector('.menu-item').click();
+        const sizes = [...ui.dialog.querySelectorAll('select')].find(control => [...control.options].some(option => option.value === 'Large'));
+        assert.equal(sizes.value, 'Regular');
+        sizes.value = size;
+        if (topping) ui.dialog.querySelector('input[type="checkbox"]').checked = true;
+        ui.dialog.querySelector('form').dispatchEvent(new ui.window.Event('submit', { cancelable: true }));
+    }
+    add('Small');
+    assert.equal(total(), '$4.21');
+    add('Large', true);
+    // Toppings cost the same for every size: $4.21 + ($6.57 + $0.75).
+    assert.equal(total(), '$11.53');
+    add('Large', true);
+    assert.equal(ui.document.querySelectorAll('.order-line').length, 2, 'only matching sizes are combined');
+    assert.equal(total(), '$18.85');
+
+    ui.document.getElementById('checkout').click();
+    assert.match(ui.dialog.textContent, /Small · 100% sweetness/);
+    assert.match(ui.dialog.textContent, /Large · 100% sweetness · Regular ice · Tapioca Pearls/);
+    ui.findButton('Complete Order').click();
+    await flush();
+    const sent = JSON.parse(ui.requests.find(request => request.url === '/api/orders').options.body);
+    assert.deepEqual(sent.lines.map(line => [line.size, line.quantity]), [['Small', 1], ['Large', 2]]);
+    // The server must reach the same total that the cashier saw.
+    const { buildOrder } = require('../lib/orders');
+    assert.equal(buildOrder(sent.lines, menu).totalCents, 1885);
+});
+
+for (const [customer, points] of [['guest', {}], ['rewards member', { points: 15, pointsEarned: 5, pointsRedeemed: 0 }]]) {
+    test(`kiosk returns to the welcome screen after a ${customer} closes the confirmation`, async t => {
+        const ui = await createUi({ view: 'kiosk', locals: { customer: null, googleEnabled: false, signinError: '' }, fetch: async url => {
+            if (url === '/api/kiosk/menu') return response([{ menu_item_id: 1, name: 'Classic Milk Tea', category: 'Milk Tea', price: '5.00' }]);
+            if (url === '/api/kiosk/rewards') return response({ signedIn: false, points: null, rewards: [] });
+            if (url === '/api/kiosk/orders') return response({ order_id: 9, total: 5, ...points }, 201);
+            return response({ error: 'Unavailable' }, 503);
+        } });
+        t.after(() => ui.dom.window.close());
+        ui.window.HTMLElement.prototype.scrollIntoView = () => {};
+        ui.run('kiosk');
+        await flush();
+        const dialog = ui.document.getElementById('kiosk-dialog');
+        const submit = form => form.dispatchEvent(new ui.window.Event('submit', { cancelable: true }));
+        ui.document.getElementById('kiosk-customer-name').value = 'Rev';
+        submit(ui.document.getElementById('kiosk-name-form'));
+        ui.document.querySelector('.kiosk-add-drink').click();
+        submit(dialog.querySelector('form'));
+        ui.document.getElementById('kiosk-review').click();
+        ui.findButton('Keep browsing', dialog).click();
+        assert.deepEqual(ui.navigation, [], 'closing other windows keeps the order');
+
+        ui.document.getElementById('kiosk-review').click();
+        ui.findButton('Place order', dialog).click();
+        await flush();
+        assert.ok(ui.findButton('Start a new order', dialog));
+        assert.deepEqual(ui.navigation, [], 'the confirmation stays open until it is closed');
+        // Escape and the Start a new order button both close the dialog.
+        if (customer === 'guest') dialog.close();
+        else ui.findButton('Start a new order', dialog).click();
+        assert.deepEqual(ui.navigation, [{ method: 'assign', url: '/kiosk' }]);
+    });
+}
