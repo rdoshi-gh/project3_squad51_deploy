@@ -88,6 +88,9 @@ dialog form { display: flex; flex-direction: column; gap: 20px; }
 .category-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0; }
 .menu-sort { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; }
 .menu-sort select { width: auto; max-width: 100%; }
+.kiosk-menu-tools { flex-wrap: wrap; }
+.kiosk-menu-tools .menu-sort { margin-top: 0; color: var(--k-muted); font-size: 13px; }
+.kiosk-menu-tools .menu-sort select { min-height: 40px; border-radius: 22px; background: white; color: var(--k-green); font-size: 13px; }
 .menu-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(150px,1fr)); gap: 16px; }
 .menu-item { min-height: 110px; border-radius: 20px; display: flex; flex-direction: column; align-items: start; text-align: left; padding: 20px; }
 .menu-item span { font-size: 14px; }

@@ -106,6 +106,10 @@
         const query = normalize(search.value.trim());
         const searchable = text => window.POSLanguage ? window.POSLanguage.searchText(text) : text;
         const rows = drinks().filter(item => (activeCategory === 'All drinks' || item.category === activeCategory) && normalize(`${searchable(item.name)} ${searchable(item.category)}`).includes(query));
+        const sort = document.getElementById('kiosk-sort').value;
+        const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+        if (sort.startsWith('name-')) rows.sort((a, b) => byName(a, b) * (sort === 'name-desc' ? -1 : 1));
+        else if (sort.startsWith('price-')) rows.sort((a, b) => (Number(a.price) - Number(b.price)) * (sort === 'price-desc' ? -1 : 1) || byName(a, b));
         grid.replaceChildren(...(rows.length ? rows.map((item, index) => {
             const art = make('div', { class: 'kiosk-drink-art', 'data-tone': String(index % 5), 'aria-hidden': 'true' }, drinkArt(item));
             const add = make('button', { type: 'button', class: 'kiosk-add-drink', 'aria-label': `Customize ${item.name}, ${money(item.price)}`, onclick: () => customize(item) }, '+');
@@ -245,6 +249,7 @@
     });
     document.getElementById('kiosk-review').addEventListener('click', reviewCart);
     search.addEventListener('input', drawMenu);
+    document.getElementById('kiosk-sort').addEventListener('change', drawMenu);
     document.addEventListener('translation:updated', () => { if (search.value.trim()) drawMenu(); });
     dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
     async function loadMenu() {
