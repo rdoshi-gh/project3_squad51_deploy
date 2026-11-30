@@ -1,4 +1,5 @@
 const { InputError } = require('./validation');
+const { isIP } = require('node:net');
 
 // MyMemory's GET API needs no key. An optional contact email increases its
 // documented free allowance. Each segment is limited to 500
@@ -31,7 +32,7 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
         return Math.ceil((blockedUntil - now()) / 1000);
     }
 
-    function providerExplanation(value, source) {
+    function providerExplanation(value, source, visitorIp) {
         if (typeof value !== 'string') return '';
         // Decode common escaping before redaction, so a provider's HTML/URL-
         // encoded copy of the contact address or source cannot bypass it.
@@ -49,7 +50,7 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
         }
         message = message.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
             .replace(/<[^>]*>/g, ' ');
-        for (const sensitive of [contactEmail.trim(), source]) {
+        for (const sensitive of [contactEmail.trim(), source, visitorIp]) {
             if (!sensitive) continue;
             const literal = sensitive.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             message = message.replace(new RegExp(literal, 'gi'), '[redacted]');
@@ -59,7 +60,7 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
             .replace(/[\s\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 500);
     }
 
-    function recordProviderFailure(data, source, diagnostic) {
+    function recordProviderFailure(data, source, diagnostic, visitorIp) {
         if (data && typeof data === 'object') {
             diagnostic.providerStatus = Number(data.responseStatus) || null;
             if (typeof data.quotaFinished === 'boolean') diagnostic.quotaFinished = data.quotaFinished;
@@ -67,11 +68,11 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
         const detail = typeof data === 'string' ? data
             : [data?.responseDetails, data?.error?.message, data?.error, data?.message]
                 .find(value => typeof value === 'string' && value.trim());
-        const message = providerExplanation(detail, source);
+        const message = providerExplanation(detail, source, visitorIp);
         if (message) diagnostic.providerMessage = message;
     }
 
-    async function recordHttpFailure(response, source, diagnostic) {
+    async function recordHttpFailure(response, source, diagnostic, visitorIp) {
         const type = response.headers?.get('content-type')?.split(';')[0].trim().toLowerCase();
         if (type && /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(type)) diagnostic.contentType = type;
         try {
@@ -100,19 +101,19 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
                     return;
                 }
             } else if (typeof response.json === 'function') {
-                recordProviderFailure(await response.json(), source, diagnostic);
+                recordProviderFailure(await response.json(), source, diagnostic, visitorIp);
                 return;
             } else return;
             let data;
             try { data = JSON.parse(raw); } catch { data = raw; }
-            recordProviderFailure(data, source, diagnostic);
+            recordProviderFailure(data, source, diagnostic, visitorIp);
         } catch {
             // Keep the original HTTP status/cooldown even if its body is unreadable.
             diagnostic.responseBodyUnreadable = true;
         }
     }
 
-    async function translate(text) {
+    async function translate(text, visitorIp) {
         if (cache.has(text)) return cache.get(text);
         if (pending.has(text)) return pending.get(text);
         const work = (async () => {
@@ -132,12 +133,14 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
                 const url = new URL('https://api.mymemory.translated.net/get');
                 url.search = new URLSearchParams({ q: text, langpair: 'en|es' }).toString();
                 if (contactEmail) url.searchParams.set('de', contactEmail);
+                if (visitorIp) url.searchParams.set('ip', visitorIp);
+                diagnostic.ipParameterSent = Boolean(visitorIp);
                 const response = await fetchImpl(url.toString(), { signal: AbortSignal.timeout(12000) });
                 diagnostic.stage = 'http';
                 diagnostic.httpStatus = response.status || null;
                 if (response.status === 429) diagnostic.retryAfterSeconds = providerCooldown(response);
                 if (!response.ok) {
-                    await recordHttpFailure(response, text, diagnostic);
+                    await recordHttpFailure(response, text, diagnostic, visitorIp);
                     throw new Error('Translation service unavailable.');
                 }
                 diagnostic.stage = 'json';
@@ -146,7 +149,7 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
                 diagnostic.providerStatus = Number(data.responseStatus) || null;
                 if (Number(data.responseStatus) === 429) diagnostic.retryAfterSeconds = providerCooldown(response);
                 if (Number(data.responseStatus) !== 200 || data.quotaFinished) {
-                    recordProviderFailure(data, text, diagnostic);
+                    recordProviderFailure(data, text, diagnostic, visitorIp);
                     throw new Error('Translation service limit reached.');
                 }
                 diagnostic.stage = 'translation';
@@ -187,6 +190,11 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
             throw new InputError('Too many translation requests. Please wait a minute.', 429);
         }
         clients.set(key, client);
+        // Express derives req.ip using the existing trusted-proxy configuration.
+        // Never forward a raw X-Forwarded-For list, port, or invented address.
+        let visitorIp = typeof req.ip === 'string' ? req.ip.trim() : '';
+        if (/^::ffff:/i.test(visitorIp) && isIP(visitorIp.slice(7)) === 4) visitorIp = visitorIp.slice(7);
+        if (!isIP(visitorIp)) visitorIp = '';
         const missing = [...new Set(texts)].filter(text => !cache.has(text));
         // Check durable storage before the provider cooldown. A fresh instance
         // must still serve saved translations when MyMemory is unavailable.
@@ -203,7 +211,7 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
         const uncached = new Set(texts.filter(text => !cache.has(text)));
         // Return successful segments even if another segment fails. The browser
         // can keep and reuse them rather than consuming the free quota again.
-        const results = await Promise.allSettled(texts.map(translate));
+        const results = await Promise.allSettled(texts.map(text => translate(text, visitorIp)));
         if (store) {
             const fresh = new Map();
             results.forEach((result, index) => {

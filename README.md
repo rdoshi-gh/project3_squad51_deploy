@@ -314,6 +314,16 @@ Render's Environment settings to use the documented free 50,000-character daily
 allowance. No account signup is required. This email is sent to MyMemory as the
 server-side `de` parameter; it is not embedded in the page or translation responses.
 The Blueprint declares this setting but its value must be supplied privately.
+Uncached requests also include MyMemory's documented `ip` parameter using the
+visitor address from Express `req.ip` and the existing `trust proxy = 1` setting.
+Only valid IPv4/IPv6 addresses are sent; IPv4-mapped IPv6 is normalized to IPv4.
+Invalid/missing addresses are omitted, and no raw forwarded-header list is copied.
+This shares the visitor IP with MyMemory and may help distinguish users behind
+a server. It does not reset or guarantee exemption from provider quotas.
+Failure logs record `ipParameterSent` as a boolean; the forwarded address is
+redacted from provider explanations and is not returned in API responses or
+saved in the translation table. Cached text still uses the English source key,
+so visitors can share successful translations.
 Successful translations are stored in PostgreSQL's `translation_cache` table and
 in browser local storage (`pos-translations-en-es-v1`, up to 2,000 segments).
 The server also keeps up to 2,000 segments in memory, shares concurrent lookups,

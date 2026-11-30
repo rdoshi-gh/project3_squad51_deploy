@@ -68,6 +68,57 @@ test('optional contact email is sent only to the provider and never returned to 
     assert.ok(!JSON.stringify(result).includes('translator@example.com'));
 });
 
+test('MyMemory receives valid visitor IPs, normalizes mapped IPv4, and omits invalid addresses', async () => {
+    for (const [visitor, expected] of [
+        ['198.51.100.42', '198.51.100.42'],
+        ['2001:db8::42', '2001:db8::42'],
+        ['::ffff:198.51.100.42', '198.51.100.42'],
+        ['198.51.100.42, 203.0.113.1', null],
+        ['198.51.100.42:1234', null],
+        ['198.51.100.42&de=injected@example.com', null],
+        ['not-an-ip', null], ['', null]
+    ]) {
+        const handler = createTranslator({ contactEmail: 'translator@example.com', fetchImpl: async url => {
+            const parsed = new URL(url);
+            assert.equal(parsed.searchParams.get('ip'), expected);
+            assert.equal(parsed.searchParams.get('de'), 'translator@example.com');
+            return providerResponse('Té');
+        } });
+        assert.deepEqual(await request(handler, ['Tea'], 'es', visitor), { translations: ['Té'] });
+    }
+});
+
+test('forwarding a visitor IP does not partition the shared translation cache', async () => {
+    let calls = 0;
+    const handler = createTranslator({ fetchImpl: async url => {
+        calls++;
+        assert.equal(new URL(url).searchParams.get('ip'), '198.51.100.42');
+        return providerResponse('Té');
+    } });
+    await request(handler, ['Tea'], 'es', '198.51.100.42');
+    assert.deepEqual(await request(handler, ['Tea'], 'es', '203.0.113.1'), { translations: ['Té'] });
+    assert.equal(calls, 1);
+});
+
+test('IP diagnostics expose only a sent flag and redact echoed IPv4/IPv6 in HTTP and provider errors', async () => {
+    for (const visitorIp of ['198.51.100.42', '2001:db8::42']) for (const status of [200, 429]) {
+        const logs = [];
+        const handler = createTranslator({ logger: { warn: (...args) => logs.push(args.join(' ')) },
+            fetchImpl: async url => {
+                assert.equal(new URL(url).searchParams.get('ip'), visitorIp);
+                return new Response(JSON.stringify({ responseStatus: 429, quotaFinished: true,
+                    responseDetails: `Quota exceeded for ${visitorIp} (${encodeURIComponent(visitorIp)})` }),
+                { status, headers: { 'Content-Type': 'application/json', 'Retry-After': '60' } });
+            } });
+        const result = await request(handler, ['New tea'], 'es', visitorIp);
+        assert.match(logs[0], /"ipParameterSent":true/);
+        assert.match(logs[0], /Quota exceeded for \[redacted\]/);
+        assert.ok(!logs[0].includes(visitorIp));
+        assert.ok(!logs[0].includes(encodeURIComponent(visitorIp)));
+        assert.ok(!JSON.stringify(result).includes(visitorIp));
+    }
+});
+
 test('failed/quota-limited segments can be retried while successful segments stay cached', async () => {
     let fail = true, calls = 0;
     const handler = createTranslator({ fetchImpl: async url => {
