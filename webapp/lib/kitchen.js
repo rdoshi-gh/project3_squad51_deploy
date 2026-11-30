@@ -1,17 +1,51 @@
 const { InputError } = require('./validation');
+const { KIOSK_EMPLOYEE_ID } = require('./orders');
+
+// Orders without an employee come from the legacy kiosk script, which allowed null IDs.
+const sourceOf = employeeId => employeeId === null || Number(employeeId) === KIOSK_EMPLOYEE_ID ? 'kiosk' : 'cashier';
+
+// Checkout saves each drink's topping_ids and also adds a combined topping row for
+// sales reports. Skip the part of each topping row already shown under a drink. Any
+// remainder (orders from before customizations were saved) stays as its own item.
+function buildItems(rows) {
+    const isTopping = row => String(row.category).toLowerCase() === 'topping';
+    const shown = new Map();
+    for (const row of rows) {
+        if (isTopping(row)) continue;
+        for (const toppingId of row.topping_ids || []) {
+            shown.set(Number(toppingId), (shown.get(Number(toppingId)) || 0) + Number(row.quantity));
+        }
+    }
+    const items = [];
+    for (const row of rows) {
+        const item = { name: row.name, category: row.category, quantity: Number(row.quantity) };
+        if (isTopping(row)) {
+            const toppingId = Number(row.menu_item_id);
+            const covered = Math.min(item.quantity, shown.get(toppingId) || 0);
+            shown.set(toppingId, (shown.get(toppingId) || 0) - covered);
+            item.quantity -= covered;
+            if (item.quantity > 0) items.push(item);
+        } else {
+            items.push({ ...item, size: row.size, sweetness: Number(row.sweetness), ice: row.ice, toppings: row.toppings || [] });
+        }
+    }
+    return items;
+}
 
 // Keep queries in lib/, matching this project's database conventions.
 // Use separate limits so a busy queue can't crowd out the ready column.
 async function getKitchenOrders(db) {
+    // Timestamps have no timezone, so the database (not the browser) works out the wait.
     const inProgress = await db.query(`
-        SELECT order_id, order_timestamp, kitchen_status, ready_at
+        SELECT order_id, order_timestamp, kitchen_status, ready_at, employee_id,
+            GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (LOCALTIMESTAMP - order_timestamp))))::int AS wait_seconds
         FROM customer_orders
         WHERE kitchen_status = 'in_progress'
         ORDER BY order_timestamp ASC, order_id ASC
         LIMIT 100
     `);
     const ready = await db.query(`
-        SELECT order_id, order_timestamp, kitchen_status, ready_at
+        SELECT order_id, order_timestamp, kitchen_status, ready_at, employee_id
         FROM customer_orders
         WHERE kitchen_status = 'ready'
           AND ready_at >= NOW() - INTERVAL '2 hours'
@@ -21,19 +55,26 @@ async function getKitchenOrders(db) {
     const orders = [...inProgress, ...ready];
     if (!orders.length) return { inProgress: [], ready: [] };
 
-    // Existing schema records drinks and toppings as separate order_items.
     const rows = await db.query(`
-        SELECT oi.order_id, oi.quantity, m.name, m.category
+        SELECT oi.order_id, oi.menu_item_id, oi.quantity, m.name, m.category,
+            oi.size, oi.sweetness, oi.ice, oi.topping_ids,
+            ARRAY(SELECT t.name::text FROM menu_items t WHERE t.menu_item_id = ANY(oi.topping_ids)
+                ORDER BY t.name) AS toppings
         FROM order_items oi
         JOIN menu_items m USING (menu_item_id)
         WHERE oi.order_id = ANY($1::int[])
         ORDER BY oi.order_id, oi.order_item_id
     `, [orders.map(order => order.order_id)]);
-    const byId = new Map(orders.map(order => [Number(order.order_id), { ...order, items: [] }]));
-    for (const item of rows) {
-        const order = byId.get(Number(item.order_id));
-        if (order) order.items.push({ name: item.name, quantity: Number(item.quantity), category: item.category });
+    const rowsById = new Map();
+    for (const row of rows) {
+        const orderId = Number(row.order_id);
+        if (!rowsById.has(orderId)) rowsById.set(orderId, []);
+        rowsById.get(orderId).push(row);
     }
+    // This API is public, so send only the order's source, not the employee ID.
+    const byId = new Map(orders.map(({ employee_id, ...order }) => [Number(order.order_id), {
+        ...order, source: sourceOf(employee_id), items: buildItems(rowsById.get(Number(order.order_id)) || [])
+    }]));
     return {
         inProgress: inProgress.map(order => byId.get(Number(order.order_id))),
         ready: ready.map(order => byId.get(Number(order.order_id)))

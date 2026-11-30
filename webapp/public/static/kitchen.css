@@ -213,9 +213,82 @@ main {
     overflow-wrap: anywhere;
 }
 
-.order-items li span {
+.order-items > li > span {
     font-weight: bold;
     margin-right: 8px;
+}
+
+.order-items > li + li {
+    border-top: 1px solid #d2d2d2;
+}
+
+/* Where the order came from and how long it has waited */
+
+.order-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.order-source,
+.order-wait {
+    padding: 5px 12px;
+    border: 2px solid transparent;
+    border-radius: 20px;
+}
+
+.order-source {
+    background: #e3e3e3;
+    color: #171717;
+}
+
+.order-wait {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    background: #dcefe1;
+    border-color: #1d5c33;
+    color: #123d22;
+}
+
+.order-wait[data-level="warning"] {
+    background: #ffe9b3;
+    border-color: #7a5200;
+    color: #4a3200;
+}
+
+.order-wait[data-level="late"] {
+    background: #a61b14;
+    border-color: #a61b14;
+    color: #fff;
+}
+
+/* Drink options; changes from the standard recipe are bold and outlined */
+
+.drink-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    list-style: none;
+    margin: 8px 0 4px;
+    padding: 0;
+}
+
+.order-items .drink-options li {
+    padding: 3px 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: #ececec;
+    color: #444;
+}
+
+.order-items .drink-options li.changed {
+    border: 2px solid #171717;
+    background: #fff;
+    color: #171717;
+    font-weight: bold;
 }
 
 .order-items li.topping {
