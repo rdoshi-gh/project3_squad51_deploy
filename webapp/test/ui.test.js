@@ -101,3 +101,37 @@ test('cashier sizes change the price, stay on separate lines, and are sent at ch
     const { buildOrder } = require('../lib/orders');
     assert.equal(buildOrder(sent.lines, menu).totalCents, 1885);
 });
+
+for (const [customer, points] of [['guest', {}], ['rewards member', { points: 15, pointsEarned: 5, pointsRedeemed: 0 }]]) {
+    test(`kiosk returns to the welcome screen after a ${customer} closes the confirmation`, async t => {
+        const ui = await createUi({ view: 'kiosk', locals: { customer: null, googleEnabled: false, signinError: '' }, fetch: async url => {
+            if (url === '/api/kiosk/menu') return response([{ menu_item_id: 1, name: 'Classic Milk Tea', category: 'Milk Tea', price: '5.00' }]);
+            if (url === '/api/kiosk/rewards') return response({ signedIn: false, points: null, rewards: [] });
+            if (url === '/api/kiosk/orders') return response({ order_id: 9, total: 5, ...points }, 201);
+            return response({ error: 'Unavailable' }, 503);
+        } });
+        t.after(() => ui.dom.window.close());
+        ui.window.HTMLElement.prototype.scrollIntoView = () => {};
+        ui.run('kiosk');
+        await flush();
+        const dialog = ui.document.getElementById('kiosk-dialog');
+        const submit = form => form.dispatchEvent(new ui.window.Event('submit', { cancelable: true }));
+        ui.document.getElementById('kiosk-customer-name').value = 'Rev';
+        submit(ui.document.getElementById('kiosk-name-form'));
+        ui.document.querySelector('.kiosk-add-drink').click();
+        submit(dialog.querySelector('form'));
+        ui.document.getElementById('kiosk-review').click();
+        ui.findButton('Keep browsing', dialog).click();
+        assert.deepEqual(ui.navigation, [], 'closing other windows keeps the order');
+
+        ui.document.getElementById('kiosk-review').click();
+        ui.findButton('Place order', dialog).click();
+        await flush();
+        assert.ok(ui.findButton('Start a new order', dialog));
+        assert.deepEqual(ui.navigation, [], 'the confirmation stays open until it is closed');
+        // Escape and the Start a new order button both close the dialog.
+        if (customer === 'guest') dialog.close();
+        else ui.findButton('Start a new order', dialog).click();
+        assert.deepEqual(ui.navigation, [{ method: 'assign', url: '/kiosk' }]);
+    });
+}
