@@ -33,3 +33,26 @@ test('PostgreSQL schedule: draft isolation, overlap, edit/delete, publish, copy 
     await publishWeek(db, week);
     assert.equal((await readSchedule(db, week, false)).shifts.length, 0);
 });
+
+test('scheduler excludes kiosk rows and rejects kiosk shifts, including when editing or copying', { skip: process.env.RUN_DB_TESTS !== '1' }, async t => {
+    const fixture = await openFixture();
+    t.after(() => fixture.close());
+    const { db } = fixture;
+    await db.query("INSERT INTO employees VALUES (6, ' KiOsK ', 'Cashier')");
+    const week = '2026-11-16';
+    const draft = { employee_id: 6, week_start: week, shift_date: week, start_time: '09:00', end_time: '12:00', role: 'Cashier' };
+    await assert.rejects(saveShift(db, draft), error => error.status === 409);
+    await db.query("INSERT INTO employee_shifts(employee_id, week_start, shift_date, start_time, end_time, role) VALUES (6, $1, $1, '09:00', '12:00', 'Cashier')", [week]);
+    const staff = await saveShift(db, { ...draft, employee_id: 2 });
+    await assert.rejects(saveShift(db, draft, staff.shift_id), error => error.status === 409);
+    const manager = await readSchedule(db, week, true);
+    assert.ok(manager.employees.every(e => e.employee_id !== 6));
+    assert.equal(manager.employees.length, 2);
+    assert.equal(manager.shifts.length, 1);
+    await publishWeek(db, week);
+    assert.equal((await readSchedule(db, week, false)).shifts.length, 1);
+    const stored = await db.query("SELECT employee_id FROM employee_shifts WHERE week_start = $1 AND status = 'published'", [week]);
+    assert.deepEqual(stored.map(s => s.employee_id), [2]);
+    assert.equal((await copyWeek(db, '2026-11-23')).count, 1);
+    assert.equal((await readSchedule(db, '2026-11-23', true)).shifts[0].employee_id, 2);
+});
