@@ -137,7 +137,13 @@
         <section id="kiosk-menu" class="kiosk-menu-section" aria-labelledby="kiosk-menu-title">
             <div class="kiosk-section-heading"><div><p class="kiosk-eyebrow">Our Menu</p><h2 id="kiosk-menu-title" data-i18n="menu.title">Find Your Drink</h2></div><p data-i18n="menu.instructions">Choose a drink, then customize every detail.</p></div>
             <div id="kiosk-message" class="kiosk-message" role="alert"></div>
-            <div class="kiosk-menu-tools"><nav id="kiosk-categories" class="kiosk-categories" aria-label="Filter drinks"></nav><label class="kiosk-search"><span class="sr-only">Search drinks</span><span aria-hidden="true">⌕</span><input id="kiosk-search" type="search" placeholder="Find a favorite…" autocomplete="off"></label></div>
+            <div class="kiosk-menu-tools"><nav id="kiosk-categories" class="kiosk-categories" aria-label="Filter drinks"></nav><label class="kiosk-search"><span class="sr-only">Search drinks</span><span aria-hidden="true">⌕</span><input id="kiosk-search" type="search" placeholder="Find a favorite…" autocomplete="off"></label>
+                <label class="menu-sort" for="kiosk-sort">Sort by
+                    <select id="kiosk-sort">
+                        <%- include('partials/menu-sort-options') %>
+                    </select>
+                </label>
+            </div>
             <div id="kiosk-menu-grid" class="kiosk-menu-grid" aria-live="polite"><p class="kiosk-empty">Getting the good stuff ready…</p></div>
         </section>
         <section class="kiosk-bottom-note"><p><strong data-i18n="menu.noteTitle">A little note from us</strong><br><span data-i18n="menu.noteBody">Every drink is made fresh. Customize sweetness, ice, size, and toppings to make it yours.</span></p></section>

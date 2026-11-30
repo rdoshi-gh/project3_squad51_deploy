@@ -85,6 +85,8 @@ body.accessibility-high-contrast :focus-visible {
 }
 body.accessibility-high-contrast dialog::backdrop { background: rgb(0 0 0 / 75%) !important; backdrop-filter: none !important; }
 body.accessibility-high-contrast .ready-label { border: 2px solid #000; }
+body.accessibility-high-contrast .order-wait[data-level="late"] { background: #000 !important; color: #fff !important; }
+body.accessibility-high-contrast .drink-options li:not(.changed) { border-color: transparent !important; }
 body.accessibility-high-contrast progress { border: 1px solid #000 !important; }
 body.accessibility-high-contrast progress::-webkit-progress-bar { background: #fff; }
 body.accessibility-high-contrast progress::-webkit-progress-value { background: #000; }

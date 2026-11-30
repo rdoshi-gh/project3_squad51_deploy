@@ -18,7 +18,7 @@ async function waitFor(check) {
     assert.fail('Timed out waiting for accessibility page state');
 }
 
-async function openPage(t, view, { hash = '', language = 'es', role = 'manager' } = {}) {
+async function openPage(t, view, { hash = '', language = 'es', role = 'manager', kitchen } = {}) {
     const html = await ejs.renderFile(path.join(__dirname, `../views/${view}.ejs`), { ...locals, view: role });
     const dom = new JSDOM(html, { url: `http://localhost/${view}${hash}`, runScripts: 'outside-only', pretendToBeVisual: true });
     const w = dom.window, d = w.document, batches = [], requests = [], observers = [];
@@ -44,6 +44,7 @@ async function openPage(t, view, { hash = '', language = 'es', role = 'manager' 
         if (url.startsWith('/api/manager/orders?')) return json({ rows: [{ order_id: 42, employee: employee.name, employee_id: 1, order_timestamp: '2026-11-15T12:00:00', total_price: '5.50' }], totals: { orders: 1, revenue: '5.50' }, top: [{ name: menu[0].name, quantity: 1 }] });
         if (url === '/api/manager/orders/42') return json({ order: { employee: employee.name, total_price: '5.50' }, items: [{ name: menu[0].name, quantity: 1, current_price: '5.50' }] });
         if (url === '/api/kitchen/orders/42/ready') { completed = true; return json({ order_id: 42 }); }
+        if (url === '/api/kitchen/orders' && kitchen) return json({ inProgress: kitchen(), ready: [] });
         if (url === '/api/kitchen/orders') {
             const order = { order_id: 42, order_timestamp: '2026-11-15T12:00:00', items: [{ name: menu[0].name, quantity: 1, category: 'Tea' }] };
             return json({ inProgress: completed ? [] : [order], ready: completed ? [order] : [] });
@@ -145,6 +146,37 @@ test('unchanged kitchen polling keeps the same translated card and keyboard focu
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(ui.d.querySelector('.mark-ready'), button);
     assert.equal(ui.d.activeElement, button);
+});
+
+const kitchenOrder = (order_id, minutes, source = 'kiosk') => ({ order_id, source, wait_seconds: minutes * 60 + 5,
+    order_timestamp: '2026-11-15T12:00:00', items: [{ name: 'Classic Milk Tea', quantity: 1, category: 'Milk Tea',
+        size: 'Large', sweetness: 100, ice: 'No', toppings: ['Tapioca Pearls'] }] });
+
+test('kitchen tickets show drink options, order source, and a worded wait status', async t => {
+    const ui = await openPage(t, 'kitchen', { language: 'en',
+        kitchen: () => [kitchenOrder(1, 75), kitchenOrder(2, 10), kitchenOrder(3, 5), kitchenOrder(4, 4, 'cashier')] });
+    await waitFor(() => ui.d.querySelectorAll('.order-wait[data-level]').length === 4);
+    const text = selector => [...ui.d.querySelectorAll(selector)].map(node => node.textContent);
+    assert.deepEqual(text('.order-source'), ['Kiosk', 'Kiosk', 'Kiosk', 'Cashier']);
+    assert.deepEqual(text('.order-wait-status'), ['Late', 'Late', 'Due soon', 'On time']);
+    assert.deepEqual(text('.order-wait-value'), ['1 h 15 min', '10 min', '5 min', '4 min']);
+    assert.deepEqual(text('.order-card:first-child .drink-options li'), ['Large size', '100% sweetness', 'No ice', '+ Tapioca Pearls']);
+    assert.deepEqual(text('.order-card:first-child .drink-options .changed'), ['Large size', 'No ice', '+ Tapioca Pearls']);
+});
+
+test('kitchen wait timers update without rebuilding cards or translating the minutes', async t => {
+    let minutes = 4;
+    const ui = await openPage(t, 'kitchen', { kitchen: () => [kitchenOrder(1, minutes)] });
+    await waitFor(() => ui.d.querySelector('.order-wait-status')?.textContent === 'A tiempo');
+    const button = ui.d.querySelector('.mark-ready');
+    button.focus();
+    minutes = 12;
+    ui.d.getElementById('refresh-button').click();
+    await waitFor(() => ui.d.querySelector('.order-wait-status').textContent === 'Atrasado');
+    assert.equal(ui.d.querySelector('.order-wait-value').textContent, '12 min');
+    assert.equal(ui.d.querySelector('.mark-ready'), button);
+    assert.equal(ui.d.activeElement, button);
+    assert.ok(!ui.batches.some(text => /\d+ min/.test(text)));
 });
 
 test('cashier menu translation preserves the focused menu button', async t => {

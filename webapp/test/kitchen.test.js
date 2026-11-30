@@ -42,7 +42,8 @@ test('kitchen retrieves in-progress/ready orders with their item quantities', as
             }
             if (sql.includes('FROM order_items')) {
                 return [
-                    { order_id: 101, name: 'Brown Sugar Milk Tea', category: 'Milk Tea', quantity: 2 },
+                    { order_id: 101, name: 'Brown Sugar Milk Tea', category: 'Milk Tea', quantity: 2,
+                        size: 'Large', sweetness: 50, ice: 'No', topping_ids: [], toppings: [] },
                     { order_id: 100, name: 'Taro Milk Tea', category: 'Milk Tea', quantity: 1 }
                 ];
             }
@@ -53,9 +54,56 @@ test('kitchen retrieves in-progress/ready orders with their item quantities', as
     assert.equal(result.inProgress.length, 1);
     assert.equal(result.ready.length, 1);
     assert.deepEqual(result.inProgress[0].items, [
-        { name: 'Brown Sugar Milk Tea', category: 'Milk Tea', quantity: 2 }
+        { name: 'Brown Sugar Milk Tea', category: 'Milk Tea', quantity: 2, size: 'Large', sweetness: 50, ice: 'No', toppings: [] }
     ]);
     assert.deepEqual(calls[2].params, [[101, 100]]);
+});
+
+// Runs getKitchenOrders with one in-progress order and the given order_items rows.
+async function ticket(rows, order = {}) {
+    const fake = { async query(sql) {
+        if (sql.includes("WHERE kitchen_status = 'in_progress'")) return [{ order_id: 7, employee_id: 1, wait_seconds: 90, ...order }];
+        if (sql.includes("WHERE kitchen_status = 'ready'")) return [];
+        return rows.map(row => ({ order_id: 7, size: 'Regular', sweetness: 100, ice: 'Regular', topping_ids: [], toppings: [], ...row }));
+    } };
+    return (await getKitchenOrders(fake)).inProgress[0];
+}
+
+test('toppings stay with their own drink and combined topping rows are not repeated', async () => {
+    const { items } = await ticket([
+        { menu_item_id: 1, name: 'Classic Milk Tea', category: 'Milk Tea', quantity: 2, topping_ids: [20], toppings: ['Tapioca Pearls'] },
+        { menu_item_id: 1, name: 'Classic Milk Tea', category: 'Milk Tea', quantity: 1, size: 'Large', sweetness: 0, ice: 'No' },
+        { menu_item_id: 11, name: 'Strawberry Tea', category: 'Fruit Tea', quantity: 1, topping_ids: [20, 21], toppings: ['Pudding', 'Tapioca Pearls'] },
+        { menu_item_id: 20, name: 'Tapioca Pearls', category: 'Topping', quantity: 3 },
+        { menu_item_id: 21, name: 'Pudding', category: 'Topping', quantity: 1 }
+    ]);
+    assert.deepEqual(items.map(item => [item.name, item.quantity, item.toppings]), [
+        ['Classic Milk Tea', 2, ['Tapioca Pearls']],
+        ['Classic Milk Tea', 1, []],
+        ['Strawberry Tea', 1, ['Pudding', 'Tapioca Pearls']]
+    ]);
+    assert.deepEqual([items[1].size, items[1].sweetness, items[1].ice], ['Large', 0, 'No']);
+});
+
+test('toppings from orders saved before customizations still appear on the ticket', async () => {
+    const { items } = await ticket([
+        { menu_item_id: 1, name: 'Classic Milk Tea', category: 'Milk Tea', quantity: 1, topping_ids: [20], toppings: ['Tapioca Pearls'] },
+        { menu_item_id: 20, name: 'Tapioca Pearls', category: 'Topping', quantity: 2 },
+        { menu_item_id: 21, name: 'Pudding', category: 'Topping', quantity: 1 }
+    ]);
+    assert.deepEqual(items.slice(1), [
+        { name: 'Tapioca Pearls', category: 'Topping', quantity: 1 },
+        { name: 'Pudding', category: 'Topping', quantity: 1 }
+    ]);
+});
+
+test('tickets show the order source and wait without exposing the employee ID', async () => {
+    for (const [employee_id, source] of [[6, 'kiosk'], [null, 'kiosk'], [2, 'cashier']]) {
+        const order = await ticket([], { employee_id });
+        assert.equal(order.source, source);
+        assert.equal(order.wait_seconds, 90);
+        assert.ok(!('employee_id' in order));
+    }
 });
 
 test('marking ready updates only in-progress orders with a parameterized ID', async () => {

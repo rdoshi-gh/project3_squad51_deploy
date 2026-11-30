@@ -2,6 +2,8 @@ const { InputError, number, id } = require('./validation');
 const { findReward, applyReward, pointsFor } = require('./rewards');
 
 const SIZE_FACTORS = Object.freeze({ Small: 0.8, Regular: 1, Large: 1.25 });
+// Kiosk orders have no cashier, so they are recorded under the "Kiosk" employee record.
+const KIOSK_EMPLOYEE_ID = 6;
 const ICE_LEVELS = ['No', 'Light', 'Regular', 'Extra'];
 
 function buildOrder(raw, menu) {
@@ -141,4 +143,4 @@ async function saveOrder(db, employeeId, raw, customerName = '', { customerId, r
 }
 
 
-module.exports = { buildOrder, saveOrder, SIZE_FACTORS, pointsFor };
+module.exports = { buildOrder, saveOrder, SIZE_FACTORS, KIOSK_EMPLOYEE_ID, pointsFor };
