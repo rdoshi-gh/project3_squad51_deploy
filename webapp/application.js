@@ -86,6 +86,9 @@ function createApp({ db = defaultDb, secret = process.env.SESSION_SECRET, app = 
     app.get('/api/kiosk/weather', route(createWeather({ env, fetchImpl: weatherFetch })));
     app.post('/api/translate', route(createTranslator({
         fetchImpl: translationFetch, contactEmail: (env || process.env).MYMEMORY_EMAIL || '',
+        provider: (env || process.env).TRANSLATION_PROVIDER || 'mymemory',
+        libreUrl: (env || process.env).LIBRETRANSLATE_URL || '',
+        libreApiKey: (env || process.env).LIBRETRANSLATE_API_KEY || '',
         store: createTranslationStore(db)
     })));
     app.get('/api/login-employees', route(async (req, res) => {

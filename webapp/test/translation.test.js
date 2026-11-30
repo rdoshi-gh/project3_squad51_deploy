@@ -13,6 +13,71 @@ function request(handler, texts, target = 'es', ip = 'test') {
 }
 const providerResponse = text => ({ ok: true, json: async () => ({ responseStatus: 200, responseData: { translatedText: text } }) });
 
+test('LibreTranslate sends plain text without visitor/email data, serializes requests, and reuses the cache', async () => {
+    let active = 0, maximum = 0, calls = 0;
+    const handler = createTranslator({ provider: 'libretranslate', libreUrl: 'https://translator.example/translate/',
+        contactEmail: 'private@example.com', fetchImpl: async (url, options) => {
+            assert.equal(url, 'https://translator.example/translate');
+            const body = JSON.parse(options.body);
+            assert.deepEqual(Object.keys(body).sort(), ['format', 'q', 'source', 'target']);
+            assert.equal(body.source, 'en'); assert.equal(body.target, 'es'); assert.equal(body.format, 'text');
+            assert.equal(options.method, 'POST'); assert.equal(options.redirect, 'error');
+            active++; maximum = Math.max(maximum, active); calls++;
+            await new Promise(resolve => setImmediate(resolve)); active--;
+            return { ok: true, status: 200, json: async () => ({ translatedText: `ES ${body.q}` }) };
+        } });
+    assert.deepEqual(await request(handler, ['New Tea', 'New Milk', 'New Tea'], 'es', '198.51.100.42'),
+        { translations: ['ES New Tea', 'ES New Milk', 'ES New Tea'] });
+    assert.equal(maximum, 1); assert.equal(calls, 2);
+    await request(handler, ['New Tea']); assert.equal(calls, 2);
+});
+
+test('LibreTranslate respects rate limits and never falls back to MyMemory', async () => {
+    const logs = []; let calls = 0;
+    const handler = createTranslator({ provider: 'libretranslate', libreUrl: 'https://translator.example', libreApiKey: 'private-key',
+        logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async (url, options) => {
+            calls++; assert.equal(new URL(url).hostname, 'translator.example');
+            assert.equal(JSON.parse(options.body).api_key, 'private-key');
+            return new Response(JSON.stringify({ error: 'Limit reached for private-key' }), {
+                status: 429, headers: { 'Content-Type': 'application/json', 'Retry-After': '60' }
+            });
+        } });
+    assert.deepEqual(await request(handler, ['Tea', 'Milk']), { translations: [null, null], retryAfterSeconds: 60 });
+    assert.equal(calls, 1);
+    assert.match(logs[0], /"provider":"libretranslate"/);
+    assert.doesNotMatch(logs[0], /private-key/);
+});
+
+test('invalid LibreTranslate configuration/output is rejected without caching or changing providers', async () => {
+    let calls = 0;
+    const badConfig = createTranslator({ provider: 'libretranslate', libreUrl: '', logger: { warn() {} }, fetchImpl: async () => { calls++; } });
+    assert.deepEqual(await request(badConfig, ['Tea']), { translations: [null] });
+    assert.equal(calls, 0);
+    for (const data of [{}, { translatedText: [] }, { error: 'Unsupported language' }]) {
+        const handler = createTranslator({ provider: 'libretranslate', libreUrl: 'https://translator.example', logger: { warn() {} },
+            fetchImpl: async () => ({ ok: true, status: 200, json: async () => data }) });
+        assert.deepEqual(await request(handler, ['Tea']), { translations: [null] });
+    }
+});
+
+test('the public route selects LibreTranslate from the environment and persists new translations', async t => {
+    const writes = [];
+    const server = createApp({ env: { TRANSLATION_PROVIDER: 'libretranslate', LIBRETRANSLATE_URL: 'https://translator.example', LIBRETRANSLATE_API_KEY: 'private-key' },
+        db: { query: async (sql, params) => { if (sql.startsWith('INSERT')) writes.push(params); return []; } },
+        translationFetch: async (url, options) => {
+            assert.equal(url, 'https://translator.example/translate');
+            assert.equal(JSON.parse(options.body).api_key, 'private-key');
+            return { ok: true, status: 200, json: async () => ({ translatedText: 'Té nuevo' }) };
+        } }).listen(0, '127.0.0.1');
+    await new Promise(resolve => server.once('listening', resolve));
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/translate`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ target: 'es', texts: ['New Tea'] })
+    });
+    assert.deepEqual(await response.json(), { translations: ['Té nuevo'] });
+    assert.deepEqual(writes, [[['New Tea'], ['Té nuevo']]]);
+});
+
 test('public translation route uses MyMemory even when TAMU chatbot credentials are configured', async t => {
     const server = createApp({ env: { MYMEMORY_EMAIL: 'translator@example.com',
         TAMUS_AI_CHAT_API_KEY: 'chatbot-only-key', TAMUS_AI_CHAT_API_ENDPOINT: 'https://chat-api.tamu.ai/', TAMUS_AI_CHAT_MODEL: 'chatbot-model'

@@ -306,8 +306,26 @@ are preserved. The language preference uses the existing accessibility storage.
 Short ordering terms such as sweetness and ice use reviewed Spanish labels to
 avoid ambiguous dictionary matches. New menu names and other page text use the API.
 
-The server calls [MyMemory's keyless API](https://mymemory.translated.net/doc/spec.php)
-through `/api/translate`; no API key is needed.
+The browser calls `/api/translate`. `TRANSLATION_PROVIDER` defaults to `mymemory`,
+which uses [MyMemory's keyless API](https://mymemory.translated.net/doc/spec.php).
+To test your own LibreTranslate service, set these in the **test** Render service:
+
+```text
+TRANSLATION_PROVIDER=libretranslate
+LIBRETRANSLATE_URL=https://your-translator.onrender.com
+```
+
+`LIBRETRANSLATE_API_KEY` is optional for instances that require one. It stays on
+the server. LibreTranslate receives English text and the target language, without
+the MyMemory contact email or visitor IP parameter. Only the selected provider is
+called; there is no automatic fallback. Existing successful translations remain
+reusable through the same database/browser caches. New LibreTranslate translations
+are saved normally. Logs include `provider` to identify which service failed.
+LibreTranslate calls run one at a time with a 90-second timeout to accommodate a
+sleeping free instance; cold starts and many uncached labels can still be slow.
+Changing these environment variables requires redeploying/restarting that service.
+
+For MyMemory:
 Anonymous usage is limited to [5,000 characters per day](https://mymemory.translated.net/doc/usagelimits.php).
 Set `MYMEMORY_EMAIL` to a valid contact email in the private `webapp/.env` and
 Render's Environment settings to use the documented free 50,000-character daily
