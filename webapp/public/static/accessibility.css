@@ -119,3 +119,14 @@ body.kiosk-page .accessibility-panel { z-index: 102; }
 @media (max-width: 700px) { .sidebar .accessibility-panel { right: 12px; } }
 @media (max-width: 520px) { .accessibility-panel { width: min(320px, calc(100vw - 20px)); } .cashier-header { flex-wrap: wrap; } .cashier-header .toolbar { flex: 1 1 100%; justify-content: flex-start; } .header-actions { justify-content: flex-start; } }
 @media (prefers-reduced-motion: reduce) { .accessibility-panel, .accessibility-panel * { scroll-behavior: auto !important; transition: none !important; animation: none !important; } }
+
+/* Neutral shared accessibility styling outside the kiosk */
+body:not(.kiosk-page) .accessibility-toggle { color: #333; }
+body:not(.kiosk-page) .accessibility-panel { border-color: #777; }
+body:not(.kiosk-page) .accessibility-close { border-color: #aaa; }
+body:not(.kiosk-page) .accessibility-group select { border-color: #888; }
+body:not(.kiosk-page) .accessibility-help,
+body:not(.kiosk-page) .accessibility-status { color: #555; }
+body:not(.kiosk-page) .accessibility-actions button { border-color: #999; background: #eee; color: #222; }
+body:not(.kiosk-page) .accessibility-check input { accent-color: #444; }
+body:not(.kiosk-page) .translation-feedback { border-color: #777; color: #333; }

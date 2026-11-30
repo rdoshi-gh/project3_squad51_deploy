@@ -48,6 +48,7 @@
         load();
         return [header('Order History & Trends', toolbar(field('Start Date', start), field('End Date', end), button('Refresh', load)), error), result];
     }
+
     async function orderDetails(orderId) {
         try {
             const { order, items } = await get(`orders/${orderId}`);
@@ -65,29 +66,69 @@
         employees: { title: 'Employee Records', singular: 'Employee', search: 'Search Employee', key: 'employee_id',
             fields: [['name', 'Name'], ['role', 'Role', 'role']], columns: ['Employee ID', 'Name', 'Role', 'Actions'], cells: row => [row.employee_id, person(row.name), row.role] },
         menu: { title: 'Menu Items', singular: 'Menu Item', search: 'Search Menu', key: 'menu_item_id',
-            fields: [['name', 'Item Name'], ['category', 'Category'], ['price', 'Price', 'number']], columns: ['Menu Item ID', 'Name', 'Category', 'Price', 'Actions'], cells: row => [row.menu_item_id, row.name, row.category, money(row.price)] }
+            fields: [['name', 'Item Name'], ['category', 'Category'], ['price', 'Price', 'number']],
+            columns: ['Menu Item ID', 'Name', 'Category', 'Price', 'Status', 'Actions'],
+            cells: row => [row.menu_item_id, row.name, row.category, money(row.price), row.is_active === false ? 'Archived' : 'Active'] }
     };
+
     async function records(type) {
         const def = definitions[type];
         const rows = await get(type);
         const search = input('', 'search', { placeholder: def.search, required: false, 'aria-label': def.search });
         const target = h('div');
         const refresh = () => loadPage();
+
         function draw() {
             const normalize = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
             const searchable = text => window.POSLanguage ? window.POSLanguage.searchText(text) : text;
             const filtered = rows.filter(row => normalize(`${row[def.key]} ${searchable(row.name)} ${searchable(row.role || row.category || '')}`).includes(normalize(search.value)));
+
             target.replaceChildren(table(def.columns, filtered.map(row => [...def.cells(row), actions(
                 button('Edit', () => editRecord(type, row, refresh)),
-                ...(type === 'menu' ? [button('Ingredients', () => ingredients(row))] : []),
-                button('Delete', () => confirm(`Delete ${def.singular}`, h('span', {}, 'Delete ', type === 'employees' ? person(row.name) : row.name, '? Records linked to order or reorder history must be kept.'), async () => { await write(`${type}/${row[def.key]}`, 'DELETE'); await refresh(); }))
+                ...(type === 'menu' ? [
+                    button('Recipe', () => ingredients(row)),
+                    button(row.is_active === false ? 'Unarchive' : 'Archive', () => confirm(
+                        row.is_active === false ? 'Unarchive Menu Item' : 'Archive Menu Item',
+                        h('span', {}, row.is_active === false ? 'Restore ' : 'Archive ', row.name, row.is_active === false ? ' to the active menu?' : ' and remove it from the active menu? Existing order and inventory history will be kept.'),
+                        async () => {
+                            if (row.is_active === false) {
+                                await write(`menu/${row.menu_item_id}/status`, 'PATCH', { is_active: true });
+                            } else {
+                                await write(`menu/${row.menu_item_id}`, 'DELETE');
+                            }
+                            announce(row.is_active === false ? 'Menu item unarchived.' : 'Menu item archived.');
+                            await refresh();
+                        },
+                        row.is_active === false ? 'Unarchive' : 'Archive'
+                    )),
+                    button('Delete', () => confirm(
+                        'Permanently Delete Menu Item',
+                        h('span', {}, 'Permanently delete ', row.name, '? This is only allowed if it has no order or recipe history.'),
+                        async () => {
+                            await write(`menu/${row.menu_item_id}/permanent`, 'DELETE');
+                            announce('Menu item permanently deleted.');
+                            await refresh();
+                        }
+                    ))
+                ] : [
+                    button('Delete', () => confirm(
+                        `Delete ${def.singular}`,
+                        h('span', {}, 'Delete ', type === 'employees' ? person(row.name) : row.name, '?'),
+                        async () => {
+                            await write(`${type}/${row[def.key]}`, 'DELETE');
+                            await refresh();
+                        }
+                    ))
+                ])
             )]), 'No matching records.'));
         }
+
         search.addEventListener('input', draw); draw();
         return [header(def.title, toolbar(search,
             ...(type === 'inventory' ? [button('Inventory Review / Count', () => go('inventory-review')), button('Create Reorder Request', () => go('restocking'))] : []),
             button(`Add ${def.singular}`, () => editRecord(type, null, refresh), true))), panel(null, target)];
     }
+
     function editRecord(type, row, refresh) {
         const def = definitions[type], controls = {};
         const form = h('form');
@@ -120,6 +161,7 @@
         const update = h('button', { type: 'submit', class: 'primary', disabled: true }, 'Update Count');
         const apply = h('button', { type: 'submit', class: 'primary', disabled: true }, 'Apply New Reorder Level');
         let selected, sequence = 0;
+
         async function load() {
             const seq = ++sequence; selected = null; update.disabled = true; apply.disabled = true;
             countError.textContent = ''; reviewError.textContent = ''; support.replaceChildren(); system.value = '—'; current.value = '—'; count.value = ''; suggested.value = '';
@@ -136,6 +178,7 @@
                 update.disabled = false; apply.disabled = false;
             } catch (err) { if (err.name !== 'AbortError') countError.textContent = err.message; }
         }
+
         choose.addEventListener('change', load);
         const countForm = h('form', {}, h('div', { class: 'count-row' }, field('Inventory Item', choose), field('System Quantity', system), field('Physical Count', count), update), countError);
         countForm.addEventListener('submit', async event => {
@@ -144,6 +187,7 @@
             catch (err) { countError.className = 'error'; countError.textContent = err.message; }
             finally { update.disabled = !selected; }
         });
+
         const reviewForm = h('form', {}, h('div', { class: 'count-row' }, field('Current Reorder Level', current), field('Suggested Reorder Level', suggested), apply), reviewError);
         reviewForm.addEventListener('submit', async event => {
             event.preventDefault(); if (!selected) return; apply.disabled = true;
@@ -151,6 +195,7 @@
             catch (err) { reviewError.className = 'error'; reviewError.textContent = err.message; }
             finally { apply.disabled = !selected; }
         });
+
         return [header('Inventory Review', button('Back to Inventory', () => go('inventory'))), panel('Physical Inventory Count', countForm), panel('Reorder Level Review', reviewForm), support];
     }
 
@@ -184,6 +229,7 @@
                 try { await write(`menu/${item.menu_item_id}/ingredients`, 'POST', { inventory_item_id: choose.value, quantity_required: quantity.value }); announce('Ingredient added.'); await ingredients(item); }
                 catch (err) { error.textContent = err.message; submit.disabled = false; }
             });
+
             modal(`Ingredients · ${item.name}`, h('div', { class: 'stack' }, table(['Inventory Item', 'Quantity Required', 'Unit', 'Action'], rows.map(row => [row.name, numeric(row.quantity_required), row.unit,
                 button('Remove', async () => {
                     try { await write(`menu/${item.menu_item_id}/ingredients/${row.inventory_item_id}`, 'DELETE'); announce('Ingredient removed.'); await ingredients(item); }
@@ -203,6 +249,7 @@
         let pending, request, sequence = 0;
         const pageSignal = controller.signal;
         pageSignal.addEventListener('abort', () => { clearTimeout(pending); request?.abort(); }, { once: true });
+
         async function load() {
             clearTimeout(pending);
             if (pageSignal.aborted) return;
@@ -238,6 +285,7 @@
             } catch (err) { if (err.name !== 'AbortError') error.textContent = err.message; }
             finally { if (seq === sequence) result.removeAttribute('aria-busy'); }
         }
+
         for (const control of [type, start, end]) control.addEventListener('change', () => { request?.abort(); clearTimeout(pending); pending = setTimeout(load, 250); });
         const shortcuts = usageOnly ? toolbar(...[['Last 7 Days', 7], ['Last 30 Days', 30], ['All Time', null]].map(([label, days]) => button(label, () => {
             const dates = POS.presetDates(range, days); start.value = dates.start; end.value = dates.end; load();
@@ -247,6 +295,7 @@
     }
 
     const builders = { dashboard, orders, schedule: () => [window.POSSchedule.create({ editable: true, signal: controller.signal })], inventory: () => records('inventory'), 'inventory-review': inventoryReview, usage: () => reporting(true), restocking, employees: () => records('employees'), menu: () => records('menu'), reports: () => reporting() };
+
     async function loadPage() {
         controller.abort(); controller = new AbortController(); const current = ++generation;
         const page = location.hash.slice(1) || 'dashboard';
@@ -263,6 +312,7 @@
             if (err.name !== 'AbortError' && current === generation) main.replaceChildren(panel('Unable to Load Page', h('p', { class: 'error', role: 'alert' }, err.message), button('Try Again', loadPage)));
         } finally { if (current === generation) main.removeAttribute('aria-busy'); }
     }
+
     window.addEventListener('hashchange', loadPage);
     loadPage();
 })();

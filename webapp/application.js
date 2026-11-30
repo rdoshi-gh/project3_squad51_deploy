@@ -12,13 +12,14 @@ const { getLeaderboard, updateDisplayName } = require('./lib/leaderboard');
 const { createTranslator } = require('./lib/translation');
 const { createTranslationStore } = require('./lib/translation-store');
 const { createWeather } = require('./lib/weather');
+const { createChatbot } = require('./lib/chatbot');
 const schedule = require('./lib/schedule');
 const {
     getKitchenOrders,
     markKitchenOrderReady
 } = require('./lib/kitchen');
 
-function createApp({ db = defaultDb, secret = process.env.SESSION_SECRET, app = express(), fetchImpl, translationFetch, weatherFetch, env } = {}) {
+function createApp({ db = defaultDb, secret = process.env.SESSION_SECRET, app = express(), fetchImpl, translationFetch, weatherFetch, chatFetch, env } = {}) {
     const session = sessions(secret);
     const route = handler => (req, res, next) => Promise.resolve(handler(req, res)).catch(next);
     app.disable('x-powered-by');
@@ -83,6 +84,7 @@ function createApp({ db = defaultDb, secret = process.env.SESSION_SECRET, app = 
         });
     }
     app.get('/api/health', (req, res) => res.json({ status: 'ok', app: 'Popping POS' }));
+    app.post('/api/kiosk/chat', route(createChatbot({ db, env, fetchImpl: chatFetch })));
     app.get('/api/kiosk/weather', route(createWeather({ env, fetchImpl: weatherFetch })));
     app.post('/api/translate', route(createTranslator({
         fetchImpl: translationFetch,
@@ -92,13 +94,28 @@ function createApp({ db = defaultDb, secret = process.env.SESSION_SECRET, app = 
     })));
     app.get('/api/login-employees', route(async (req, res) => {
         if (!['cashier', 'manager'].includes(req.query.view)) throw new InputError('Choose a valid employee view.');
-        res.json(await db.query(`SELECT employee_id, name, role FROM employees ${req.query.view === 'manager' ? "WHERE LOWER(role) = 'manager'" : ''} ORDER BY name, employee_id`));
+        const filter = req.query.view === 'manager'
+            ? "WHERE LOWER(role) = 'manager'"
+            : "WHERE LOWER(TRIM(name)) <> 'kiosk'";
+
+        res.json(await db.query(
+            `SELECT employee_id, name, role FROM employees ${filter} ORDER BY name, employee_id`
+        ));
     }));
     app.post('/api/session', route(async (req, res) => {
         const view = req.body.view;
         if (!['cashier', 'manager'].includes(view)) throw new InputError('Choose a valid employee view.');
-        const [employee] = await db.query('SELECT employee_id, name, role FROM employees WHERE employee_id = $1', [id(req.body.employeeId)]);
-        if (!employee || (view === 'manager' && employee.role.toLowerCase() !== 'manager')) throw new InputError('Select an employee with the required role.', 403);
+        const [employee] = await db.query(
+            'SELECT employee_id, name, role FROM employees WHERE employee_id = $1',
+            [id(req.body.employeeId)]
+        );
+        if (
+            !employee ||
+            (view === 'manager' && employee.role.toLowerCase() !== 'manager') ||
+            (view === 'cashier' && employee.name.trim().toLowerCase() === 'kiosk')
+        ) {
+            throw new InputError('This employee cannot log in to this view.', 403);
+        }
         session.signIn(res, employee, view);
         res.json({ location: `/${view}` });
     }));
@@ -106,8 +123,8 @@ function createApp({ db = defaultDb, secret = process.env.SESSION_SECRET, app = 
         res.clearCookie('popping_session');
         res.json({ ok: true, location: '/' });
     });
-    app.get('/api/menu', requireSession(), route(async (req, res) => res.json(await db.query('SELECT * FROM menu_items ORDER BY category, name, menu_item_id'))));
-    app.get('/api/kiosk/menu', route(async (req, res) => res.json(await db.query('SELECT menu_item_id, name, category, price FROM menu_items ORDER BY category, name, menu_item_id'))));
+    app.get('/api/menu', requireSession(), route(async (req, res) => res.json(await db.query('SELECT * FROM menu_items WHERE is_active = TRUE ORDER BY category, name, menu_item_id'))));
+    app.get('/api/kiosk/menu', route(async (req, res) => res.json(await db.query('SELECT menu_item_id, name, category, price FROM menu_items WHERE is_active = TRUE ORDER BY category, name, menu_item_id'))));
     // Rewards catalog plus the signed-in customer's current balance (fresh from the database).
     app.get('/api/kiosk/rewards', route(async (req, res) => {
         const signedIn = readCustomer(session, req);
@@ -232,15 +249,80 @@ function createApp({ db = defaultDb, secret = process.env.SESSION_SECRET, app = 
         }));
         app.delete(`/api/manager/${name}/:id`, route(async (req, res) => {
             const recordId = id(req.params.id);
-            if (name === 'employees' && recordId === req.session.employeeId) throw new InputError('You cannot delete your own employee record.');
+
+            if (name === 'employees' && recordId === req.session.employeeId) {
+                throw new InputError('You cannot delete your own employee record.');
+            }
+
+            if (name === 'menu') {
+                const [row] = await db.query(
+                    'UPDATE menu_items SET is_active = FALSE WHERE menu_item_id = $1 RETURNING menu_item_id',
+                    [recordId]
+                );
+
+                if (!row) throw new InputError('Menu item not found.', 404);
+
+                return res.json({ ok: true, archived: true });
+            }
+
             await db.transaction(async client => {
-                if (name !== 'employees') await client.query(`DELETE FROM recipes WHERE ${entity.key} = $1`, [recordId]);
-                const { rows } = await client.query(`DELETE FROM ${entity.table} WHERE ${entity.key} = $1 RETURNING ${entity.key}`, [recordId]);
+                if (name === 'inventory') {
+                    await client.query(
+                        'DELETE FROM recipes WHERE inventory_item_id = $1',
+                        [recordId]
+                    );
+                }
+
+                const { rows } = await client.query(
+                    `DELETE FROM ${entity.table} WHERE ${entity.key} = $1 RETURNING ${entity.key}`,
+                    [recordId]
+                );
+
                 if (!rows.length) throw new InputError('Record not found.', 404);
             });
             res.json({ ok: true });
         }));
+        if (name === 'menu') {
+            app.patch('/api/manager/menu/:id/status', route(async (req, res) => {
+                if (typeof req.body.is_active !== 'boolean') {
+                    throw new InputError('Choose a valid menu item status.');
+                }
+
+                const [row] = await db.query(
+                    'UPDATE menu_items SET is_active = $1 WHERE menu_item_id = $2 RETURNING *',
+                    [req.body.is_active, id(req.params.id)]
+                );
+
+                if (!row) throw new InputError('Menu item not found.', 404);
+
+                res.json(row);
+            }));
+        }
     }
+
+    app.delete('/api/manager/menu/:id/permanent', route(async (req, res) => {
+        const menuItemId = id(req.params.id);
+        await db.transaction(async client => {
+            const { rows } = await client.query(
+                `SELECT
+                    EXISTS (SELECT 1 FROM order_items WHERE menu_item_id = $1) AS has_orders,
+                    EXISTS (SELECT 1 FROM recipes WHERE menu_item_id = $1) AS has_recipes`,
+                [menuItemId]
+            );
+            if (rows[0].has_orders) {
+                throw new InputError('This menu item cannot be permanently deleted because it has order history. Archive it instead.');
+            }
+            if (rows[0].has_recipes) {
+                throw new InputError('This menu item cannot be permanently deleted because it still has recipe ingredients. Remove its recipe ingredients first.');
+            }
+            const { rows: deleted } = await client.query(
+                'DELETE FROM menu_items WHERE menu_item_id = $1 RETURNING menu_item_id',
+                [menuItemId]
+            );
+            if (!deleted.length) throw new InputError('Menu item not found.', 404);
+        });
+        res.json({ ok: true, deleted: true });
+    }));
     for (const [action, field] of [['count', 'quantity'], ['reorder-level', 'reorder_level']]) {
         app.patch(`/api/manager/inventory/:id/${action}`, route(async (req, res) => {
             const [row] = await db.query(`UPDATE inventory_items SET ${field} = $1 WHERE inventory_item_id = $2 RETURNING *`, [number(req.body.value, action, { max: 99999999.99 }), id(req.params.id)]);
