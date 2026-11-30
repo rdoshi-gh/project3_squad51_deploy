@@ -1,14 +1,8 @@
 const { InputError } = require('./validation');
-const { isIP } = require('node:net');
-
-// MyMemory's GET API needs no key. An optional contact email increases its
-// documented free allowance. Each segment is limited to 500
-// UTF-8 bytes. Cache by source text, so new/edited menu names need no dictionary.
-function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = '', logger = console, store,
-    provider = 'mymemory', libreUrl = '', libreApiKey = '' } = {}) {
-    if (!['mymemory', 'libretranslate'].includes(provider)) throw new Error('Unknown translation provider.');
-    const useLibre = provider === 'libretranslate';
-    const maxConcurrent = useLibre ? 1 : 4;
+// Cache by English source text so new or edited menu names need no dictionary.
+function createTranslator({ fetchImpl = fetch, now = Date.now, logger = console, store,
+    libreUrl = '', libreApiKey = '' } = {}) {
+    const maxConcurrent = 1;
     const cache = new Map(), pending = new Map(), clients = new Map();
     let active = 0;
     const waiting = [];
@@ -36,10 +30,10 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
         return Math.ceil((blockedUntil - now()) / 1000);
     }
 
-    function providerExplanation(value, source, visitorIp) {
+    function providerExplanation(value, source) {
         if (typeof value !== 'string') return '';
         // Decode common escaping before redaction, so a provider's HTML/URL-
-        // encoded copy of the contact address or source cannot bypass it.
+        // encoded copy of an API key or source cannot bypass it.
         let message = value;
         for (let pass = 0; pass < 2; pass++) {
             message = message.replace(/&(?:amp|lt|gt|quot|apos|commat|colon|sol|period|#\d+|#x[0-9a-f]+);/gi, entity => {
@@ -54,7 +48,7 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
         }
         message = message.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
             .replace(/<[^>]*>/g, ' ');
-        for (const sensitive of [contactEmail.trim(), source, visitorIp, libreApiKey]) {
+        for (const sensitive of [source, libreApiKey]) {
             if (!sensitive) continue;
             const literal = sensitive.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             message = message.replace(new RegExp(literal, 'gi'), '[redacted]');
@@ -64,19 +58,15 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
             .replace(/[\s\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 500);
     }
 
-    function recordProviderFailure(data, source, diagnostic, visitorIp) {
-        if (data && typeof data === 'object') {
-            diagnostic.providerStatus = Number(data.responseStatus) || null;
-            if (typeof data.quotaFinished === 'boolean') diagnostic.quotaFinished = data.quotaFinished;
-        }
+    function recordProviderFailure(data, source, diagnostic) {
         const detail = typeof data === 'string' ? data
-            : [data?.responseDetails, data?.error?.message, data?.error, data?.message]
+            : [data?.error?.message, data?.error, data?.message]
                 .find(value => typeof value === 'string' && value.trim());
-        const message = providerExplanation(detail, source, visitorIp);
+        const message = providerExplanation(detail, source);
         if (message) diagnostic.providerMessage = message;
     }
 
-    async function recordHttpFailure(response, source, diagnostic, visitorIp) {
+    async function recordHttpFailure(response, source, diagnostic) {
         const type = response.headers?.get('content-type')?.split(';')[0].trim().toLowerCase();
         if (type && /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(type)) diagnostic.contentType = type;
         try {
@@ -105,26 +95,26 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
                     return;
                 }
             } else if (typeof response.json === 'function') {
-                recordProviderFailure(await response.json(), source, diagnostic, visitorIp);
+                recordProviderFailure(await response.json(), source, diagnostic);
                 return;
             } else return;
             let data;
             try { data = JSON.parse(raw); } catch { data = raw; }
-            recordProviderFailure(data, source, diagnostic, visitorIp);
+            recordProviderFailure(data, source, diagnostic);
         } catch {
             // Keep the original HTTP status/cooldown even if its body is unreadable.
             diagnostic.responseBodyUnreadable = true;
         }
     }
 
-    async function translate(text, visitorIp) {
+    async function translate(text) {
         if (cache.has(text)) return cache.get(text);
         if (pending.has(text)) return pending.get(text);
         const work = (async () => {
             // Bound concurrency across requests, not just within one batch.
             if (active >= maxConcurrent) await new Promise(resolve => waiting.push(resolve));
             else active++;
-            const diagnostic = { provider, stage: 'connection' };
+            const diagnostic = { provider: 'libretranslate', stage: 'connection' };
             try {
                 // Check after acquiring a slot: queued lookups must also stop as
                 // soon as one in-flight request reports a provider rate limit.
@@ -134,50 +124,39 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
                     diagnostic.retryAfterSeconds = Math.ceil((blockedUntil - now()) / 1000);
                     throw new Error('Translation provider is cooling down.');
                 }
-                let response;
-                if (useLibre) {
-                    diagnostic.stage = 'configuration';
-                    const url = new URL(libreUrl);
-                    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
-                        throw new Error('Invalid LibreTranslate URL.');
-                    }
-                    const basePath = url.pathname.replace(/\/$/, '');
-                    url.pathname = basePath.endsWith('/translate') ? basePath : `${basePath}/translate`;
-                    diagnostic.stage = 'connection';
-                    // Free hosted instances can take time to wake. One request
-                    // at a time avoids overwhelming a single translation worker.
-                    response = await fetchImpl(url.toString(), {
-                        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(90000),
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ q: text, source: 'en', target: 'es', format: 'text',
-                            ...(libreApiKey ? { api_key: libreApiKey } : {}) })
-                    });
-                } else {
-                    const url = new URL('https://api.mymemory.translated.net/get');
-                    url.search = new URLSearchParams({ q: text, langpair: 'en|es' }).toString();
-                    if (contactEmail) url.searchParams.set('de', contactEmail);
-                    if (visitorIp) url.searchParams.set('ip', visitorIp);
-                    diagnostic.ipParameterSent = Boolean(visitorIp);
-                    response = await fetchImpl(url.toString(), { signal: AbortSignal.timeout(12000) });
+                diagnostic.stage = 'configuration';
+                const url = new URL(libreUrl);
+                if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+                    throw new Error('Invalid LibreTranslate URL.');
                 }
+                const basePath = url.pathname.replace(/\/$/, '');
+                url.pathname = basePath.endsWith('/translate') ? basePath : `${basePath}/translate`;
+                diagnostic.stage = 'connection';
+                // Free hosted instances can take time to wake. One request
+                // at a time avoids overwhelming a single translation worker.
+                const response = await fetchImpl(url.toString(), {
+                    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(90000),
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ q: text, source: 'en', target: 'es', format: 'text',
+                        ...(libreApiKey ? { api_key: libreApiKey } : {}) })
+                });
                 diagnostic.stage = 'http';
                 diagnostic.httpStatus = response.status || null;
                 if (response.status === 429) diagnostic.retryAfterSeconds = providerCooldown(response);
                 if (!response.ok) {
-                    await recordHttpFailure(response, text, diagnostic, visitorIp);
+                    await recordHttpFailure(response, text, diagnostic);
                     throw new Error('Translation service unavailable.');
                 }
                 diagnostic.stage = 'json';
                 const data = await response.json();
-                diagnostic.stage = data?.quotaFinished ? 'quota' : 'provider';
-                diagnostic.providerStatus = useLibre ? response.status || 200 : Number(data?.responseStatus) || null;
-                if (!useLibre && Number(data?.responseStatus) === 429) diagnostic.retryAfterSeconds = providerCooldown(response);
-                if (useLibre ? Boolean(data?.error) : Number(data?.responseStatus) !== 200 || data?.quotaFinished) {
-                    recordProviderFailure(data, text, diagnostic, visitorIp);
-                    throw new Error('Translation service limit reached.');
+                diagnostic.stage = 'provider';
+                diagnostic.providerStatus = response.status || 200;
+                if (data?.error) {
+                    recordProviderFailure(data, text, diagnostic);
+                    throw new Error('Translation service returned an error.');
                 }
                 diagnostic.stage = 'translation';
-                const value = useLibre ? data?.translatedText : data?.responseData?.translatedText;
+                const value = data?.translatedText;
                 if (!validTranslation(value)) throw new Error('Invalid translation response.');
                 remember(text, value);
                 return value;
@@ -186,7 +165,7 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
                 // Provider explanations above are bounded and redacted separately.
                 const code = cause?.cause?.code || cause?.code || cause?.name;
                 if (typeof code === 'string' && /^[A-Za-z0-9_]{1,64}$/.test(code)) diagnostic.code = code;
-                const error = new InputError('Spanish translation is temporarily unavailable or its free daily limit has been reached. Please try again later.', 503);
+                const error = new InputError('Spanish translation is temporarily unavailable. Please try again later.', 503);
                 error.translationDiagnostic = diagnostic;
                 throw error;
             } finally {
@@ -214,14 +193,9 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
             throw new InputError('Too many translation requests. Please wait a minute.', 429);
         }
         clients.set(key, client);
-        // Express derives req.ip using the existing trusted-proxy configuration.
-        // Never forward a raw X-Forwarded-For list, port, or invented address.
-        let visitorIp = typeof req.ip === 'string' ? req.ip.trim() : '';
-        if (/^::ffff:/i.test(visitorIp) && isIP(visitorIp.slice(7)) === 4) visitorIp = visitorIp.slice(7);
-        if (!isIP(visitorIp)) visitorIp = '';
         const missing = [...new Set(texts)].filter(text => !cache.has(text));
         // Check durable storage before the provider cooldown. A fresh instance
-        // must still serve saved translations when MyMemory is unavailable.
+        // must still serve saved translations when LibreTranslate is unavailable.
         if (store && missing.length) {
             try {
                 const requested = new Set(missing);
@@ -234,8 +208,8 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
         }
         const uncached = new Set(texts.filter(text => !cache.has(text)));
         // Return successful segments even if another segment fails. The browser
-        // can keep and reuse them rather than consuming the free quota again.
-        const results = await Promise.allSettled(texts.map(text => translate(text, visitorIp)));
+        // can keep and reuse them rather than sending them to the translator again.
+        const results = await Promise.allSettled(texts.map(text => translate(text)));
         if (store) {
             const fresh = new Map();
             results.forEach((result, index) => {
@@ -250,7 +224,7 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
         if (failures.length) {
             const reasons = [...new Set(failures.map(result => JSON.stringify(result.reason.translationDiagnostic || { stage: 'unknown' })))].map(value => JSON.parse(value));
             logger.warn('Translation provider failure:', JSON.stringify({
-                emailConfigured: Boolean(contactEmail.trim()), failedSegments: failures.length, reasons
+                failedSegments: failures.length, reasons
             }));
         }
         const retryAfterSeconds = Math.max(0, Math.ceil((blockedUntil - now()) / 1000));

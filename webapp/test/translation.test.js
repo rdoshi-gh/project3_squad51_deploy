@@ -11,12 +11,13 @@ function request(handler, texts, target = 'es', ip = 'test') {
     let result;
     return handler({ body: { texts, target }, ip }, { json: data => { result = data; }, set: () => {} }).then(() => result);
 }
-const providerResponse = text => ({ ok: true, json: async () => ({ responseStatus: 200, responseData: { translatedText: text } }) });
+const providerResponse = text => ({ ok: true, status: 200, json: async () => ({ translatedText: text }) });
+const translator = options => createTranslator({ libreUrl: 'https://translator.example', ...options });
 
 test('LibreTranslate sends plain text without visitor/email data, serializes requests, and reuses the cache', async () => {
     let active = 0, maximum = 0, calls = 0;
-    const handler = createTranslator({ provider: 'libretranslate', libreUrl: 'https://translator.example/translate/',
-        contactEmail: 'private@example.com', fetchImpl: async (url, options) => {
+    const handler = translator({ libreUrl: 'https://translator.example/translate/',
+        fetchImpl: async (url, options) => {
             assert.equal(url, 'https://translator.example/translate');
             const body = JSON.parse(options.body);
             assert.deepEqual(Object.keys(body).sort(), ['format', 'q', 'source', 'target']);
@@ -32,9 +33,9 @@ test('LibreTranslate sends plain text without visitor/email data, serializes req
     await request(handler, ['New Tea']); assert.equal(calls, 2);
 });
 
-test('LibreTranslate respects rate limits and never falls back to MyMemory', async () => {
+test('LibreTranslate respects rate limits and stops queued calls during cooldown', async () => {
     const logs = []; let calls = 0;
-    const handler = createTranslator({ provider: 'libretranslate', libreUrl: 'https://translator.example', libreApiKey: 'private-key',
+    const handler = translator({ libreUrl: 'https://translator.example', libreApiKey: 'private-key',
         logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async (url, options) => {
             calls++; assert.equal(new URL(url).hostname, 'translator.example');
             assert.equal(JSON.parse(options.body).api_key, 'private-key');
@@ -50,11 +51,11 @@ test('LibreTranslate respects rate limits and never falls back to MyMemory', asy
 
 test('invalid LibreTranslate configuration/output is rejected without caching or changing providers', async () => {
     let calls = 0;
-    const badConfig = createTranslator({ provider: 'libretranslate', libreUrl: '', logger: { warn() {} }, fetchImpl: async () => { calls++; } });
+    const badConfig = translator({ libreUrl: '', logger: { warn() {} }, fetchImpl: async () => { calls++; } });
     assert.deepEqual(await request(badConfig, ['Tea']), { translations: [null] });
     assert.equal(calls, 0);
     for (const data of [{}, { translatedText: [] }, { error: 'Unsupported language' }]) {
-        const handler = createTranslator({ provider: 'libretranslate', libreUrl: 'https://translator.example', logger: { warn() {} },
+        const handler = translator({ libreUrl: 'https://translator.example', logger: { warn() {} },
             fetchImpl: async () => ({ ok: true, status: 200, json: async () => data }) });
         assert.deepEqual(await request(handler, ['Tea']), { translations: [null] });
     }
@@ -62,7 +63,7 @@ test('invalid LibreTranslate configuration/output is rejected without caching or
 
 test('the public route selects LibreTranslate from the environment and persists new translations', async t => {
     const writes = [];
-    const server = createApp({ env: { TRANSLATION_PROVIDER: 'libretranslate', LIBRETRANSLATE_URL: 'https://translator.example', LIBRETRANSLATE_API_KEY: 'private-key' },
+    const server = createApp({ env: { LIBRETRANSLATE_URL: 'https://translator.example', LIBRETRANSLATE_API_KEY: 'private-key' },
         db: { query: async (sql, params) => { if (sql.startsWith('INSERT')) writes.push(params); return []; } },
         translationFetch: async (url, options) => {
             assert.equal(url, 'https://translator.example/translate');
@@ -78,16 +79,15 @@ test('the public route selects LibreTranslate from the environment and persists 
     assert.deepEqual(writes, [[['New Tea'], ['Té nuevo']]]);
 });
 
-test('public translation route uses MyMemory even when TAMU chatbot credentials are configured', async t => {
-    const server = createApp({ env: { MYMEMORY_EMAIL: 'translator@example.com',
+test('public translation route uses LibreTranslate independently of TAMU chatbot credentials', async t => {
+    const server = createApp({ env: { LIBRETRANSLATE_URL: 'https://translator.example',
         TAMUS_AI_CHAT_API_KEY: 'chatbot-only-key', TAMUS_AI_CHAT_API_ENDPOINT: 'https://chat-api.tamu.ai/', TAMUS_AI_CHAT_MODEL: 'chatbot-model'
     }, db: { query: async sql => {
         assert.match(sql, /translation_cache/, 'translation never reads employee or customer tables');
         return [];
     } },
         translationFetch: async url => {
-            assert.equal(new URL(url).origin, 'https://api.mymemory.translated.net');
-            assert.equal(new URL(url).searchParams.get('de'), 'translator@example.com');
+            assert.equal(url, 'https://translator.example/translate');
             assert.ok(!url.includes('chatbot-only-key'));
             return providerResponse('Té nuevo');
         } }).listen(0, '127.0.0.1');
@@ -100,13 +100,13 @@ test('public translation route uses MyMemory even when TAMU chatbot credentials 
     assert.deepEqual(await response.json(), { translations: ['Té nuevo'] });
 });
 
-test('translation service uses the documented keyless API and caches/deduplicates source text', async () => {
+test('translation service posts to LibreTranslate and caches/deduplicates source text', async () => {
     const calls = [];
-    const handler = createTranslator({ fetchImpl: async (url, options) => {
+    const handler = translator({ fetchImpl: async (url, options) => {
         calls.push(url);
         const parsed = new URL(url);
-        assert.equal(parsed.origin + parsed.pathname, 'https://api.mymemory.translated.net/get');
-        assert.equal(parsed.searchParams.get('langpair'), 'en|es');
+        assert.equal(parsed.origin + parsed.pathname, 'https://translator.example/translate');
+        assert.equal(JSON.parse(options.body).q, 'New Guava Tea');
         assert.ok(options.signal);
         return providerResponse('Té de guayaba');
     } });
@@ -116,79 +116,31 @@ test('translation service uses the documented keyless API and caches/deduplicate
 });
 
 test('translation rejects invalid batches, unsupported languages, and oversized UTF-8 segments', async () => {
-    const handler = createTranslator({ fetchImpl: () => { throw new Error('must not fetch'); } });
+    const handler = translator({ fetchImpl: () => { throw new Error('must not fetch'); } });
     for (const texts of [[], [''], [null], ['é'.repeat(251)], Array(33).fill('Tea')]) {
         await assert.rejects(request(handler, texts), { status: 400 });
     }
     await assert.rejects(request(handler, ['Tea'], 'fr'), { status: 400 });
 });
 
-test('optional contact email is sent only to the provider and never returned to the browser', async () => {
-    const handler = createTranslator({ contactEmail: 'translator@example.com', fetchImpl: async url => {
-        assert.equal(new URL(url).searchParams.get('de'), 'translator@example.com');
-        return providerResponse('Té');
-    } });
-    const result = await request(handler, ['Tea']);
-    assert.deepEqual(result, { translations: ['Té'] });
-    assert.ok(!JSON.stringify(result).includes('translator@example.com'));
-});
-
-test('MyMemory receives valid visitor IPs, normalizes mapped IPv4, and omits invalid addresses', async () => {
-    for (const [visitor, expected] of [
-        ['198.51.100.42', '198.51.100.42'],
-        ['2001:db8::42', '2001:db8::42'],
-        ['::ffff:198.51.100.42', '198.51.100.42'],
-        ['198.51.100.42, 203.0.113.1', null],
-        ['198.51.100.42:1234', null],
-        ['198.51.100.42&de=injected@example.com', null],
-        ['not-an-ip', null], ['', null]
-    ]) {
-        const handler = createTranslator({ contactEmail: 'translator@example.com', fetchImpl: async url => {
-            const parsed = new URL(url);
-            assert.equal(parsed.searchParams.get('ip'), expected);
-            assert.equal(parsed.searchParams.get('de'), 'translator@example.com');
-            return providerResponse('Té');
-        } });
-        assert.deepEqual(await request(handler, ['Tea'], 'es', visitor), { translations: ['Té'] });
-    }
-});
-
-test('forwarding a visitor IP does not partition the shared translation cache', async () => {
+test('translation cache is shared across visitors without forwarding their addresses', async () => {
     let calls = 0;
-    const handler = createTranslator({ fetchImpl: async url => {
+    const handler = translator({ fetchImpl: async (url, options) => {
         calls++;
-        assert.equal(new URL(url).searchParams.get('ip'), '198.51.100.42');
-        return providerResponse('Té');
+        assert.equal(new URL(url).search, '');
+        assert.deepEqual(JSON.parse(options.body), { q: 'Tea', source: 'en', target: 'es', format: 'text' });
+        return providerResponse('T�');
     } });
     await request(handler, ['Tea'], 'es', '198.51.100.42');
-    assert.deepEqual(await request(handler, ['Tea'], 'es', '203.0.113.1'), { translations: ['Té'] });
+    assert.deepEqual(await request(handler, ['Tea'], 'es', '203.0.113.1'), { translations: ['T�'] });
     assert.equal(calls, 1);
 });
 
-test('IP diagnostics expose only a sent flag and redact echoed IPv4/IPv6 in HTTP and provider errors', async () => {
-    for (const visitorIp of ['198.51.100.42', '2001:db8::42']) for (const status of [200, 429]) {
-        const logs = [];
-        const handler = createTranslator({ logger: { warn: (...args) => logs.push(args.join(' ')) },
-            fetchImpl: async url => {
-                assert.equal(new URL(url).searchParams.get('ip'), visitorIp);
-                return new Response(JSON.stringify({ responseStatus: 429, quotaFinished: true,
-                    responseDetails: `Quota exceeded for ${visitorIp} (${encodeURIComponent(visitorIp)})` }),
-                { status, headers: { 'Content-Type': 'application/json', 'Retry-After': '60' } });
-            } });
-        const result = await request(handler, ['New tea'], 'es', visitorIp);
-        assert.match(logs[0], /"ipParameterSent":true/);
-        assert.match(logs[0], /Quota exceeded for \[redacted\]/);
-        assert.ok(!logs[0].includes(visitorIp));
-        assert.ok(!logs[0].includes(encodeURIComponent(visitorIp)));
-        assert.ok(!JSON.stringify(result).includes(visitorIp));
-    }
-});
-
-test('failed/quota-limited segments can be retried while successful segments stay cached', async () => {
+test('failed segments can be retried while successful segments stay cached', async () => {
     let fail = true, calls = 0;
-    const handler = createTranslator({ fetchImpl: async url => {
+    const handler = translator({ fetchImpl: async (url, options) => {
         calls++;
-        if (new URL(url).searchParams.get('q') === 'Tea' && fail) return { ok: true, json: async () => ({ responseStatus: 403, quotaFinished: true }) };
+        if (JSON.parse(options.body).q === 'Tea' && fail) return { ok: true, json: async () => ({ error: 'Temporarily unavailable' }) };
         return providerResponse('Español');
     } });
     assert.deepEqual((await request(handler, ['Tea', 'Milk'])).translations, [null, 'Español']);
@@ -199,7 +151,7 @@ test('failed/quota-limited segments can be retried while successful segments sta
 
 test('successful translations do not expire and per-client requests are bounded', async () => {
     let time = 0, calls = 0;
-    const handler = createTranslator({ now: () => time, fetchImpl: async () => { calls++; return providerResponse('Té'); } });
+    const handler = translator({ now: () => time, fetchImpl: async () => { calls++; return providerResponse('Té'); } });
     for (let i = 0; i < 30; i++) await request(handler, ['Tea']);
     await assert.rejects(request(handler, ['Tea']), { status: 429 });
     assert.equal(calls, 1);
@@ -215,11 +167,11 @@ test('durable translations survive a fresh server instance and remain usable dur
         read: async texts => texts.filter(text => saved.has(text)).map(text => ({ source_text: text, translated_text: saved.get(text) })),
         write: async entries => { writes++; entries.forEach(([source, value]) => saved.set(source, value)); }
     };
-    const first = createTranslator({ store, fetchImpl: async () => { calls++; return providerResponse('Té'); } });
+    const first = translator({ store, fetchImpl: async () => { calls++; return providerResponse('Té'); } });
     await request(first, ['Tea', 'Tea']);
     assert.equal(calls, 1);
     assert.equal(writes, 1);
-    const second = createTranslator({ store, logger: { warn() {} }, fetchImpl: async () => {
+    const second = translator({ store, logger: { warn() {} }, fetchImpl: async () => {
         calls++;
         return { ok: false, status: 429, headers: new Headers({ 'Retry-After': '86400' }) };
     } });
@@ -233,7 +185,7 @@ test('durable translations survive a fresh server instance and remain usable dur
 test('a storage outage does not discard successful provider translations or expose SQL errors', async () => {
     const logs = [];
     const broken = async () => { throw new Error('PrivateText private@example.com connection secret'); };
-    const handler = createTranslator({ store: { read: broken, write: broken },
+    const handler = translator({ store: { read: broken, write: broken },
         logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => providerResponse('Té') });
     assert.deepEqual(await request(handler, ['PrivateText']), { translations: ['Té'] });
     assert.equal(logs.length, 2);
@@ -242,31 +194,26 @@ test('a storage outage does not discard successful provider translations or expo
 
 test('deployment diagnostics identify connection failures without leaking email, URLs, or text', async () => {
     const logs = [];
-    const handler = createTranslator({ contactEmail: 'private@example.com', logger: { warn: (...args) => logs.push(args.join(' ')) },
-        fetchImpl: async () => { throw new TypeError('https://provider.example/?de=private@example.com&q=PrivateText', { cause: { code: 'ENETUNREACH' } }); } });
+    const handler = translator({ logger: { warn: (...args) => logs.push(args.join(' ')) },
+        fetchImpl: async () => { throw new TypeError('https://provider.example/?api_key=private@example.com&q=PrivateText', { cause: { code: 'ENETUNREACH' } }); } });
     assert.deepEqual((await request(handler, ['PrivateText'])).translations, [null]);
     assert.equal(logs.length, 1);
     assert.match(logs[0], /ENETUNREACH/);
     assert.match(logs[0], /"stage":"connection"/);
-    assert.match(logs[0], /"emailConfigured":true/);
     assert.doesNotMatch(logs[0], /private@example|https:|PrivateText/);
 });
 
 test('HTTP 429 diagnostics include a redacted provider explanation without exposing it to the browser', async () => {
     const logs = [];
-    const handler = createTranslator({ contactEmail: 'private@example.com',
-        logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => new Response(JSON.stringify({
-            responseStatus: 429, quotaFinished: true,
-            responseDetails: 'Daily quota reached for PRIVATE@example.com; query PrivateText at https://provider.example/get?q=PrivateText',
-            responseData: { translatedText: 'Do not log this field' }
+    const handler = translator({ logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => new Response(JSON.stringify({
+            error: 'Daily quota reached for PRIVATE@example.com; query PrivateText at https://provider.example/get?q=PrivateText',
+            internalDetails: 'Do not log this field'
         }), { status: 429, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '86400' } }) });
     const result = await request(handler, ['PrivateText']);
     assert.deepEqual(result, { translations: [null], retryAfterSeconds: 86400 });
     const diagnostic = JSON.parse(logs[0].slice(logs[0].indexOf('{'))).reasons[0];
     assert.equal(diagnostic.stage, 'http');
     assert.equal(diagnostic.httpStatus, 429);
-    assert.equal(diagnostic.providerStatus, 429);
-    assert.equal(diagnostic.quotaFinished, true);
     assert.equal(diagnostic.contentType, 'application/json');
     assert.match(diagnostic.providerMessage, /Daily quota reached/);
     assert.doesNotMatch(logs.join(' '), /private@example|PrivateText|https:|Do not log this field/i);
@@ -275,8 +222,7 @@ test('HTTP 429 diagnostics include a redacted provider explanation without expos
 
 test('HTML provider failures are readable and redact escaped email, URL, and source text', async () => {
     const logs = [];
-    const handler = createTranslator({ contactEmail: 'private@example.com',
-        logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => new Response(
+    const handler = translator({ logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => new Response(
             '<html><head><style>hidden CSS</style><script>hidden script</script></head><body><h1>Too Many Requests</h1>'
             + '<p>Data center limit: private&#64;example.com Private%54ext https%3A%2F%2Fprovider.example%2Fprivate</p></body></html>',
             { status: 429, headers: { 'Content-Type': 'text/html', 'Retry-After': '90' } }) });
@@ -288,20 +234,19 @@ test('HTML provider failures are readable and redact escaped email, URL, and sou
 
 test('provider errors inside HTTP 200 also log explanations without caching failures', async () => {
     const logs = [], writes = [];
-    const handler = createTranslator({ store: { read: async () => [], write: async entries => writes.push(entries) },
+    const handler = translator({ store: { read: async () => [], write: async entries => writes.push(entries) },
         logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => new Response(JSON.stringify({
-            responseStatus: 403, quotaFinished: true, responseDetails: 'Daily free allowance exhausted.'
+            error: 'Translation temporarily unavailable.'
         }), { headers: { 'Content-Type': 'application/json' } }) });
     assert.deepEqual(await request(handler, ['PrivateText']), { translations: [null] });
-    assert.match(logs[0], /Daily free allowance exhausted/);
-    assert.match(logs[0], /"quotaFinished":true/);
+    assert.match(logs[0], /Translation temporarily unavailable/);
     assert.equal(writes.length, 0);
 });
 
 test('oversized failure bodies are canceled and omitted while honoring Retry-After', async () => {
     let canceled = false;
     const logs = [];
-    const handler = createTranslator({ logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => new Response(
+    const handler = translator({ logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => new Response(
         new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('PrivateText '.repeat(2000))); },
             cancel() { canceled = true; } }),
         { status: 429, headers: { 'Retry-After': '60' } }) });
@@ -313,7 +258,7 @@ test('oversized failure bodies are canceled and omitted while honoring Retry-Aft
 
 test('unreadable failure bodies keep the HTTP status and do not leak read errors', async () => {
     const logs = [];
-    const handler = createTranslator({ logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => ({
+    const handler = translator({ logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => ({
         ok: false, status: 429, headers: new Headers({ 'Retry-After': '60' }),
         text: async () => { throw new Error('PrivateText https://secret.example/'); }
     }) });
@@ -326,28 +271,28 @@ test('unreadable failure bodies keep the HTTP status and do not leak read errors
 test('provider HTTP 429 stops queued lookups, shares cooldown across clients, and recovers after Retry-After', async () => {
     let time = 0, calls = 0, limited = true;
     const logs = [];
-    const handler = createTranslator({ now: () => time, logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => {
+    const handler = translator({ now: () => time, logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => {
         calls++;
         if (limited) return { ok: false, status: 429, headers: new Headers({ 'Retry-After': '90' }) };
         return providerResponse('Té');
     } });
     const batch = Array.from({ length: 32 }, (_, index) => `Drink ${index}`);
     const first = await request(handler, batch);
-    assert.equal(calls, 4, 'only the four already in-flight requests reach the provider');
+    assert.equal(calls, 1, 'only the active request reaches the provider');
     assert.deepEqual(first, { translations: Array(32).fill(null), retryAfterSeconds: 90 });
     assert.match(logs[0], /"httpStatus":429/);
     assert.match(logs[0], /"retryAfterSeconds":90/);
     time = 10000;
     assert.deepEqual(await request(handler, ['New drink'], 'es', 'another-client'), { translations: [null], retryAfterSeconds: 80 });
-    assert.equal(calls, 4, 'a different browser cannot bypass the shared provider cooldown');
+    assert.equal(calls, 1, 'a different browser cannot bypass the shared provider cooldown');
     limited = false; time = 90000;
     assert.deepEqual(await request(handler, ['New drink']), { translations: ['Té'] });
-    assert.equal(calls, 5);
+    assert.equal(calls, 2);
 });
 
 test('provider cooldown preserves cached translations and returns Retry-After without leaking provider headers', async () => {
     let limited = false, calls = 0;
-    const handler = createTranslator({ now: () => 0, logger: { warn() {} }, fetchImpl: async () => {
+    const handler = translator({ now: () => 0, logger: { warn() {} }, fetchImpl: async () => {
         calls++;
         return limited ? { ok: false, status: 429, headers: new Headers({ 'Retry-After': '60', 'X-Private': 'hidden' }) } : providerResponse('Leche');
     } });
@@ -367,7 +312,7 @@ test('provider cooldown preserves cached translations and returns Retry-After wi
 test('provider Retry-After accepts HTTP dates and safely defaults absent or invalid headers', async () => {
     const time = Date.parse('2026-11-17T12:00:00Z');
     for (const [header, expected] of [[new Date(time + 120000).toUTCString(), 120], [undefined, 60], ['invalid', 60], ['0', 60]]) {
-        const handler = createTranslator({ now: () => time, logger: { warn() {} }, fetchImpl: async () => ({ ok: false, status: 429, headers: new Headers(header === undefined ? {} : { 'Retry-After': header }) }) });
+        const handler = translator({ now: () => time, logger: { warn() {} }, fetchImpl: async () => ({ ok: false, status: 429, headers: new Headers(header === undefined ? {} : { 'Retry-After': header }) }) });
         assert.equal((await request(handler, ['Tea'])).retryAfterSeconds, expected);
     }
 });

@@ -1,4 +1,4 @@
--- Successful MyMemory translations are reusable until the English source changes.
+-- Successful translations are reusable until the English source changes.
 -- Additive migration: safe to run again; existing translations are preserved.
 CREATE TABLE IF NOT EXISTS translation_cache (
     source_language TEXT NOT NULL DEFAULT 'en' CHECK (source_language = 'en'),
