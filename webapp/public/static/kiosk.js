@@ -53,7 +53,7 @@
     };
     const button = (label, action, primary = false) => make('button', { type: 'button', class: primary ? 'kiosk-primary' : 'kiosk-secondary', onclick: action }, label);
     const SIZE_FACTORS = Object.freeze({ Small: 0.8, Regular: 1, Large: 1.25 });
-    let menu = [], cart = [], activeCategory = 'All drinks', busy = false, customerName = '';
+    let menu = [], cart = [], activeCategory = 'All drinks', busy = false, orderComplete = false, customerName = '';
     // Rewards: catalog and balance come from the server; only signed-in customers can redeem.
     let rewards = { signedIn: false, points: 0, rewards: [] }, selectedRewardId = null;
     const pluralPoints = count => `${count} ${count === 1 ? 'point' : 'points'}`;
@@ -230,11 +230,10 @@
             if (!response.ok) throw new Error(result.error || 'We could not place your order. Please try again.');
             cart = []; selectedRewardId = null; drawCartSummary();
             const rewarded = result.points !== undefined;
-            // A signed-in customer is signed out after checkout, so reload to show the signed-out kiosk.
-            const restart = rewarded ? () => location.assign('/kiosk') : () => { dialog.close(); drawCartSummary(); document.getElementById('kiosk-menu').scrollIntoView({ behavior: 'smooth' }); };
+            orderComplete = true;
             const redeemedNote = result.pointsRedeemed ? `You redeemed ${pluralPoints(result.pointsRedeemed)} for ${money(result.discount)} off. ` : '';
             const pointsNote = rewarded ? `${redeemedNote}You earned ${pluralPoints(result.pointsEarned)} and now have ${result.points}.` : '';
-            const confirmation = make('div', { class: 'kiosk-form-stack' }, make('p', {}, 'Thank you! Your order has been sent to our team.'), ...(rewarded ? [make('p', { class: 'kiosk-points-earned' }, pointsNote)] : []), make('div', { class: 'kiosk-grand-total' }, make('span', {}, `Order #${result.order_id}`), make('strong', {}, money(result.total))), make('div', { class: 'kiosk-dialog-actions' }, button('Start a new order', restart, true)));
+            const confirmation = make('div', { class: 'kiosk-form-stack' }, make('p', {}, 'Thank you! Your order has been sent to our team.'), ...(rewarded ? [make('p', { class: 'kiosk-points-earned' }, pointsNote)] : []), make('div', { class: 'kiosk-grand-total' }, make('span', {}, `Order #${result.order_id}`), make('strong', {}, money(result.total))), make('div', { class: 'kiosk-dialog-actions' }, button('Start a new order', () => dialog.close(), true)));
             showDialog('You made a good choice!', confirmation); announce(`Order ${result.order_id} placed successfully. ${pointsNote}`);
         } catch (err) { error.textContent = err.message; loadRewards(); }
         finally { busy = false; drawCartSummary(); }
@@ -252,6 +251,9 @@
     document.getElementById('kiosk-sort').addEventListener('change', drawMenu);
     document.addEventListener('translation:updated', () => { if (search.value.trim()) drawMenu(); });
     dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+    // The kiosk is shared, so closing the confirmation (by button or Escape) reloads the
+    // welcome screen. This clears a guest's name and shows that a rewards member is signed out.
+    dialog.addEventListener('close', () => { if (orderComplete) location.assign('/kiosk'); });
     async function loadMenu() {
         message.textContent = ''; grid.replaceChildren(make('p', { class: 'kiosk-empty' }, 'Getting the good stuff ready…'));
         try {
