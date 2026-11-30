@@ -6,7 +6,7 @@ button, .button { min-height: 44px; padding: 11px 20px; border: 0; border-radius
 button:hover, .button:hover { background: #c6c6c6; }
 button:disabled { opacity: .5; cursor: default; }
 .primary, .primary:hover, button[aria-pressed=true], nav a[aria-current=page] { background: #080808; color: white; }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #222; outline-offset: 3px; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #222; outline-offset: 3px; }
 .primary:focus-visible { outline-color: #666; }
 input, select { width: 100%; min-height: 44px; border: 1px solid #aaa; border-radius: 18px; background: #dedede; color: #161616; padding: 10px 14px; }
 input:disabled, select:disabled { color: #666; background: #ddd; }
@@ -44,7 +44,7 @@ p + p { margin-top: 10px; }
 .toolbar .field { flex: 1 1 180px; }
 .toolbar > button { flex: 0 0 auto; }
 .toolbar input[type=search] { flex: 1 1 200px; width: auto; }
-.field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.field { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .field input, .field select { min-width: 0; }
 .form-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
 .count-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto; gap: 20px; align-items: end; }
@@ -133,7 +133,7 @@ legend { font-weight: 600; padding: 0 8px; }
 
 .kiosk-page { --k-green: #285b43; --k-green-dark: #1d4633; --k-light-green: #e8f0e8; --k-ink: #26332b; --k-muted: #718076; --k-border: #e3e8e1; background: #f6f7f2; color: var(--k-ink); padding-bottom: 112px; }
 .kiosk-page button, .kiosk-page input, .kiosk-page a { font: inherit; }
-.kiosk-page button:focus-visible, .kiosk-page a:focus-visible, .kiosk-page input:focus-visible { outline: 3px solid #8eae94; outline-offset: 3px; }
+.kiosk-page button:focus-visible, .kiosk-page a:focus-visible, .kiosk-page input:focus-visible, .kiosk-page select:focus-visible { outline: 3px solid #8eae94; outline-offset: 3px; }
 .kiosk-search input:focus-visible { outline: 2px solid #8eae94; outline-offset: 0; }
 .kiosk-page [hidden] { display: none !important; }
 .kiosk-skip-link { position: absolute; z-index: 20; top: -60px; left: 12px; padding: 10px 14px; background: white; color: var(--k-ink); }
@@ -172,7 +172,8 @@ legend { font-weight: 600; padding: 0 8px; }
 .kiosk-brand strong, .kiosk-brand small { display: block; }
 .kiosk-brand strong { color: var(--k-ink); font-size: 21px; letter-spacing: -.5px; }
 .kiosk-brand small { margin-top: 1px; color: var(--k-muted); font-size: 10px; font-weight: 700; letter-spacing: 2px; }
-.kiosk-top-note { color: var(--k-muted); font-size: 13px; letter-spacing: .2px; }
+.kiosk-ordering-header { gap: 12px; }
+.kiosk-ordering-header .kiosk-rewards-points { max-width: 25ch; white-space: normal; overflow-wrap: anywhere; }
 .kiosk-order-badge { padding: 10px 16px; border: 1px solid #dce8dd; border-radius: 30px; background: #f0f5ef; color: var(--k-green); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .kiosk-order-badge strong { display: inline-grid; place-items: center; min-width: 23px; height: 23px; margin-left: 7px; border-radius: 50%; background: var(--k-green); color: white; font-size: 12px; }
 .kiosk-topbar .portal-back { min-height: 38px; padding: 7px 13px; border: 1px solid var(--k-border); border-radius: 22px; color: var(--k-muted); font-size: 13px; font-weight: 600; }
@@ -237,8 +238,7 @@ legend { font-weight: 600; padding: 0 8px; }
 .kiosk-dialog::backdrop { background: #17251c88; backdrop-filter: blur(3px); }
 .kiosk-dialog h2 { margin-bottom: 20px; color: #263b2d; font-size: 25px; letter-spacing: -.5px; }
 .kiosk-dialog .kiosk-form-stack { display: flex; flex-direction: column; gap: 17px; }
-.kiosk-dialog .kiosk-form-field { display: flex; flex-direction: column; gap: 8px; }
-.kiosk-dialog .kiosk-form-field > label, .kiosk-dialog legend { color: #35483a; font-size: 13px; font-weight: 700; }
+.kiosk-dialog .field > label, .kiosk-dialog legend { color: #35483a; font-size: 13px; font-weight: 700; }
 .kiosk-dialog select, .kiosk-dialog input[type=number] { min-height: 45px; padding: 10px 13px; border: 1px solid #dfe6dd; border-radius: 8px; background: #fbfcfa; }
 .kiosk-dialog select:focus, .kiosk-dialog input[type=number]:focus { border-color: #8eae94; outline-color: #8eae94; }
 .kiosk-dialog fieldset { border: 1px solid #e2e9e0; border-radius: 11px; padding: 15px; }
@@ -280,7 +280,7 @@ legend { font-weight: 600; padding: 0 8px; }
     .kiosk-welcome-copy h1 { font-size: clamp(36px,9vw,46px); }
     .kiosk-topbar { gap: 10px; padding: 12px 15px; }
     .kiosk-topbar .portal-back { order: 3; }
-    .kiosk-top-note { display: none; }
+    .kiosk-ordering-header .portal-back { order: 0; }
     .kiosk-order-badge { margin-left: auto; }
     .kiosk-main { padding: 20px 15px 30px; }
     .kiosk-hero { grid-template-columns: 1fr; gap: 20px; min-height: 0; padding: 24px 22px; border-radius: 16px; }
@@ -384,6 +384,7 @@ legend { font-weight: 600; padding: 0 8px; }
 .kiosk-rewards { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
 .kiosk-rewards-points { padding: 9px 14px; border: 1px solid #dce8dd; border-radius: 30px; background: #f0f5ef; color: var(--k-green); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .kiosk-rewards-signout { min-height: 38px; padding: 7px 13px; border: 1px solid var(--k-border); border-radius: 22px; background: white; color: var(--k-muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.kiosk-ordering-header .kiosk-rewards { max-width: 100%; }
 .kiosk-rewards-signout:hover { border-color: var(--k-green); background: var(--k-green); color: white; }
 .kiosk-rewards-signin { display: flex; align-items: center; justify-content: center; min-height: 52px; margin-top: 12px; padding: 12px 18px; border: 1px solid #747775; border-radius: 9px; background: #fff; color: #1f1f1f; font-weight: 700; text-decoration: none; }
 .kiosk-rewards-signin:hover { background: #f2f2f2; }

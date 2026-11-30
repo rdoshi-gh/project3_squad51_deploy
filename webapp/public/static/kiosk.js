@@ -133,8 +133,16 @@
         });
         const price = make('strong', {}, '');
         const form = make('form', { class: 'kiosk-form-stack' });
-        const field = (label, control) => make('div', { class: 'kiosk-form-field' }, make('label', {}, label, control));
-        form.append(field('How many?', quantity), field('Drink size', size), field('Sweetness', sweetness), field('Ice level', ice));
+        const field = (id, label, control) => {
+            control.id = `kiosk-drink-${id}`;
+            return make('div', { class: 'field' }, make('label', { for: control.id }, label), control);
+        };
+        form.append(
+            field('quantity', 'How many?', quantity),
+            field('size', 'Drink size', size),
+            field('sweetness', 'Sweetness', sweetness),
+            field('ice', 'Ice level', ice)
+        );
         if (toppingControls.length) form.append(make('fieldset', {}, make('legend', {}, 'Make it extra special'), make('div', { class: 'kiosk-topping-options' }, toppingControls.map(({ topping, check }) => make('label', {}, check, `${topping.name} (+${money(topping.price)})`)))));
         const preview = () => {
             const drinkTotal = Math.round(Number(item.price) * SIZE_FACTORS[size.value] * 100);
@@ -246,7 +254,9 @@
         const value = nameInput.value.trim();
         if (!value || value.length > 40) { nameError.textContent = 'Please enter a name (up to 40 characters).'; nameInput.focus(); return; }
         customerName = value; document.getElementById('kiosk-name-greeting').textContent = customerName;
-        welcome.hidden = true; orderScreen.hidden = false; cartBar.hidden = false; drawCartSummary();
+        welcome.hidden = true;
+        orderScreen.hidden = cartBar.hidden = document.getElementById('kiosk-order-badge').hidden = false;
+        drawCartSummary();
         document.getElementById('kiosk-menu').scrollIntoView({ behavior: 'smooth' });
     });
     document.getElementById('kiosk-review').addEventListener('click', reviewCart);
