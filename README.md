@@ -314,11 +314,39 @@ Render's Environment settings to use the documented free 50,000-character daily
 allowance. No account signup is required. This email is sent to MyMemory as the
 server-side `de` parameter; it is not embedded in the page or translation responses.
 The Blueprint declares this setting but its value must be supplied privately.
-The server caches successful source-text translations for 24 hours (up to 2,000
-segments per process), shares concurrent lookups, and limits requests per client.
-Caches reset when the server restarts; deployment instances have separate caches.
+Successful translations are stored in PostgreSQL's `translation_cache` table and
+in browser local storage (`pos-translations-en-es-v1`, up to 2,000 segments).
+The server also keeps up to 2,000 segments in memory, shares concurrent lookups,
+and limits requests per client. Saved translations do not expire: the English
+source text is the cache key, so editing a label or menu name requests a new
+translation. Database entries survive server restarts/deployments and are shared
+across clients. Browser entries survive page reloads and navigation. Cached text
+can still translate when MyMemory is rate-limited; only uncached text needs the API.
+Reviewed Spanish labels take priority over browser cache entries.
 Page/menu text is sent to MyMemory, but customer-name elements and input values
 are excluded. Translations are machine generated and may be imperfect.
+
+Before deploying, apply `database/add_translation_cache.sql` to the same database
+used by Render. It only adds the cache table and preserves existing records.
+To apply that migration and prefill current page templates plus public menu
+names/categories from a working development connection, run from `webapp`:
+
+```sh
+npm run cache:translations
+```
+
+The command needs the development dependencies (`jsdom`), existing database
+settings, and `MYMEMORY_EMAIL`. It uses the live public kiosk menu by default;
+`TRANSLATION_MENU_URL` can select another deployment's `/api/kiosk/menu`.
+On the Windows certificate setup described below, run
+`node --use-system-ca scripts/cache-translations.js` instead. Successful entries
+are saved as it progresses; rerunning reuses them. The prefill covers rendered
+templates and current menu names/categories. Dynamic dialogs/messages are saved
+the first time they are successfully translated during use.
+Storage failures leave the in-memory translation flow usable and log a sanitized
+`Translation cache unavailable:` entry. No orders or menu records are changed.
+An existing browser's old in-memory translations cannot be recovered after that
+page has closed; persistent storage starts with the prefill/next successful lookup.
 
 If a request fails or the free quota is exhausted, untranslated text stays usable
 in English and a bilingual notice offers Retry / Reintentar. The language menu

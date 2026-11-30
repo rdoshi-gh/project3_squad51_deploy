@@ -88,6 +88,27 @@
         ['Make it extra special', 'Añade ingredientes extra'],
         ['a lot of joy.', 'mucha alegría.']
     ]), records = new WeakMap();
+    const storageKey = 'pos-translations-en-es-v1';
+    const savedTranslations = new Map();
+    function validEntry(entry) {
+        return Array.isArray(entry) && entry.length === 2
+            && typeof entry[0] === 'string' && Boolean(entry[0].trim())
+            && new TextEncoder().encode(entry[0]).length <= 500
+            && typeof entry[1] === 'string' && Boolean(entry[1].trim()) && entry[1].length <= 4000;
+    }
+    try {
+        const saved = JSON.parse(localStorage.getItem(storageKey));
+        if (Array.isArray(saved)) for (const entry of saved.slice(-2000)) {
+            if (!validEntry(entry) || cache.has(entry[0])) continue;
+            savedTranslations.set(...entry);
+            cache.set(...entry);
+        }
+    } catch { /* Disabled/full/corrupt storage must not prevent translation. */ }
+    function persist() {
+        while (savedTranslations.size > 2000) savedTranslations.delete(savedTranslations.keys().next().value);
+        try { localStorage.setItem(storageKey, JSON.stringify([...savedTranslations])); }
+        catch { /* The in-memory and database caches still work without storage. */ }
+    }
     const attributes = ['placeholder', 'aria-label', 'title', 'alt'];
     const excluded = 'script, style, noscript, [translate="no"], [data-no-translate], [aria-hidden="true"]';
     const panel = document.getElementById('translation-feedback');
@@ -222,8 +243,10 @@
                     // textarea, then only insert the result as a text node.
                     const decoder = document.createElement('textarea');
                     decoder.innerHTML = value;
-                    cache.set(texts[i], decoder.value); changed = true;
+                    cache.set(texts[i], decoder.value);
+                    savedTranslations.set(texts[i], decoder.value); changed = true;
                 });
+                persist();
                 paint();
                 if (incomplete) throw new Error('Translation service unavailable.');
             }

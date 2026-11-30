@@ -3,12 +3,23 @@ const { InputError } = require('./validation');
 // MyMemory's GET API needs no key. An optional contact email increases its
 // documented free allowance. Each segment is limited to 500
 // UTF-8 bytes. Cache by source text, so new/edited menu names need no dictionary.
-function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = '', logger = console } = {}) {
+function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = '', logger = console, store } = {}) {
     const cache = new Map(), pending = new Map(), clients = new Map();
-    const ttl = 24 * 60 * 60 * 1000;
     let active = 0;
     const waiting = [];
     let blockedUntil = 0;
+
+    const validTranslation = value => typeof value === 'string' && Boolean(value.trim()) && value.length <= 4000;
+    function remember(text, value) {
+        if (cache.size >= 2000 && !cache.has(text)) cache.delete(cache.keys().next().value);
+        cache.set(text, value);
+    }
+    function storageFailure(stage, cause) {
+        // Do not log database error messages: they can include source text or SQL.
+        const code = cause?.code;
+        logger.warn('Translation cache unavailable:', JSON.stringify({ stage,
+            ...(typeof code === 'string' && /^[A-Za-z0-9_]{1,64}$/.test(code) ? { code } : {}) }));
+    }
 
     function providerCooldown(response) {
         const header = response.headers?.get('retry-after');
@@ -21,8 +32,7 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
     }
 
     async function translate(text) {
-        const saved = cache.get(text);
-        if (saved && saved.expires > now()) return saved.value;
+        if (cache.has(text)) return cache.get(text);
         if (pending.has(text)) return pending.get(text);
         const work = (async () => {
             // Bound concurrency across requests, not just within one batch.
@@ -54,9 +64,8 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
                 if (Number(data.responseStatus) !== 200 || data.quotaFinished) throw new Error('Translation service limit reached.');
                 diagnostic.stage = 'translation';
                 const value = data.responseData?.translatedText;
-                if (typeof value !== 'string' || !value.trim() || value.length > 4000) throw new Error('Invalid translation response.');
-                if (cache.size >= 2000) cache.delete(cache.keys().next().value);
-                cache.set(text, { value, expires: now() + ttl });
+                if (!validTranslation(value)) throw new Error('Invalid translation response.');
+                remember(text, value);
                 return value;
             } catch (cause) {
                 // Only structured status/code fields are retained. Error messages
@@ -91,9 +100,33 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
             throw new InputError('Too many translation requests. Please wait a minute.', 429);
         }
         clients.set(key, client);
+        const missing = [...new Set(texts)].filter(text => !cache.has(text));
+        // Check durable storage before the provider cooldown. A fresh instance
+        // must still serve saved translations when MyMemory is unavailable.
+        if (store && missing.length) {
+            try {
+                const requested = new Set(missing);
+                for (const row of await store.read(missing)) {
+                    if (requested.has(row.source_text) && validTranslation(row.translated_text)) {
+                        remember(row.source_text, row.translated_text);
+                    }
+                }
+            } catch (cause) { storageFailure('read', cause); }
+        }
+        const uncached = new Set(texts.filter(text => !cache.has(text)));
         // Return successful segments even if another segment fails. The browser
         // can keep and reuse them rather than consuming the free quota again.
         const results = await Promise.allSettled(texts.map(translate));
+        if (store) {
+            const fresh = new Map();
+            results.forEach((result, index) => {
+                if (result.status === 'fulfilled' && uncached.has(texts[index])) fresh.set(texts[index], result.value);
+            });
+            if (fresh.size) {
+                try { await store.write([...fresh]); }
+                catch (cause) { storageFailure('write', cause); }
+            }
+        }
         const failures = results.filter(result => result.status === 'rejected');
         if (failures.length) {
             const reasons = [...new Set(failures.map(result => JSON.stringify(result.reason.translationDiagnostic || { stage: 'unknown' })))].map(value => JSON.parse(value));
@@ -102,7 +135,7 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
             }));
         }
         const retryAfterSeconds = Math.max(0, Math.ceil((blockedUntil - now()) / 1000));
-        if (retryAfterSeconds) res.set('Retry-After', String(retryAfterSeconds));
+        if (failures.length && retryAfterSeconds) res.set('Retry-After', String(retryAfterSeconds));
         res.json({ translations: results.map(result => result.status === 'fulfilled' ? result.value : null),
             ...(failures.length && retryAfterSeconds ? { retryAfterSeconds } : {}) });
     };

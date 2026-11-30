@@ -10,6 +10,7 @@ const { saveOrder } = require('./lib/orders');
 const { REWARDS } = require('./lib/rewards');
 const { getLeaderboard, updateDisplayName } = require('./lib/leaderboard');
 const { createTranslator } = require('./lib/translation');
+const { createTranslationStore } = require('./lib/translation-store');
 const { createWeather } = require('./lib/weather');
 const schedule = require('./lib/schedule');
 const {
@@ -84,7 +85,8 @@ function createApp({ db = defaultDb, secret = process.env.SESSION_SECRET, app = 
     app.get('/api/health', (req, res) => res.json({ status: 'ok', app: 'Popping POS' }));
     app.get('/api/kiosk/weather', route(createWeather({ env, fetchImpl: weatherFetch })));
     app.post('/api/translate', route(createTranslator({
-        fetchImpl: translationFetch, contactEmail: (env || process.env).MYMEMORY_EMAIL || ''
+        fetchImpl: translationFetch, contactEmail: (env || process.env).MYMEMORY_EMAIL || '',
+        store: createTranslationStore(db)
     })));
     app.get('/api/login-employees', route(async (req, res) => {
         if (!['cashier', 'manager'].includes(req.query.view)) throw new InputError('Choose a valid employee view.');
