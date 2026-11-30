@@ -136,6 +136,10 @@ employee does not verify identity. A production deployment requires
 **Kitchen display** opens directly at `/kitchen` without sign-in. Viewing the
 queue and marking orders ready are public actions. Old `/kitchen/login` links
 redirect to the display. Opening it does not change an existing employee session.
+Each ticket shows whether the order came from the kiosk or cashier, plus every
+drink's size, sweetness, ice, and toppings; changes from the standard recipe are
+outlined. The database calculates the wait time, shown as On time, Due soon
+(5 minutes), or Late (10 minutes). Set these limits in `public/static/kitchen.js`.
 
 **Customers** can optionally sign in on the kiosk with Google (OAuth 2.0
 authorization code flow, `webapp/lib/google-auth.js`) to earn loyalty points;

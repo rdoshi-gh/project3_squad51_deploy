@@ -6,7 +6,7 @@ const { sessions } = require('./lib/session');
 const { googleAuth, readCustomer, signOutCustomer } = require('./lib/google-auth');
 const { InputError, id, text, number, dateRange } = require('./lib/validation');
 const { getReport, getRange, LAST_WEEK } = require('./lib/reports');
-const { saveOrder } = require('./lib/orders');
+const { saveOrder, KIOSK_EMPLOYEE_ID } = require('./lib/orders');
 const { REWARDS } = require('./lib/rewards');
 const { getLeaderboard, updateDisplayName } = require('./lib/leaderboard');
 const { createTranslator } = require('./lib/translation');
@@ -149,7 +149,7 @@ function createApp({ db = defaultDb, secret = process.env.SESSION_SECRET, app = 
         const customerName = req.body.customerName === undefined ? '' : text(req.body.customerName, 'Customer name', 40);
         const customer = readCustomer(session, req);
         const rewardId = req.body.rewardId === undefined || req.body.rewardId === null ? undefined : text(req.body.rewardId, 'Reward', 20);
-        const order = await saveOrder(db, 6, req.body.lines, customerName, { customerId: customer && customer.customerId, rewardId });
+        const order = await saveOrder(db, KIOSK_EMPLOYEE_ID, req.body.lines, customerName, { customerId: customer && customer.customerId, rewardId });
         // Sign the customer out after checkout so the next person at the kiosk starts fresh.
         if (customer) signOutCustomer(res);
         res.status(201).json(order);
