@@ -21,7 +21,7 @@ async function pageTexts(view, locals) {
             const batch = JSON.parse(options.body).texts;
             texts.push(...batch);
             // Only collect the exact segments the real browser would request.
-            // These placeholders never reach MyMemory or durable storage.
+            // These placeholders never reach LibreTranslate or durable storage.
             return { ok: true, json: async () => ({ translations: batch }) };
         };
         w.eval(readFileSync(path.join(__dirname, '../public/static/translation.js'), 'utf8'));
@@ -52,7 +52,7 @@ async function main() {
         if (text && Buffer.byteLength(text, 'utf8') <= 500) all.add(text);
     }
     await db.query(readFileSync(path.join(__dirname, '../../database/add_translation_cache.sql'), 'utf8'));
-    const handler = createTranslator({ store: createTranslationStore(db), contactEmail: process.env.MYMEMORY_EMAIL || '' });
+    const handler = createTranslator({ store: createTranslationStore(db), libreUrl: process.env.LIBRETRANSLATE_URL || '', libreApiKey: process.env.LIBRETRANSLATE_API_KEY || '' });
     const texts = [...all];
     console.log(`Prefilling ${texts.length} page/menu segments; existing translations will be reused.`);
     let saved = 0;
@@ -68,7 +68,7 @@ async function main() {
         saved += result.translations.filter(value => typeof value === 'string').length;
         console.log(`Cached ${saved}/${texts.length} segments.`);
         if (result.translations.some(value => value === null)) {
-            throw new Error('MyMemory could not translate every segment. Successful translations were saved; rerun later to resume.');
+            throw new Error('LibreTranslate could not translate every segment. Successful translations were saved; rerun later to resume.');
         }
     }
 }

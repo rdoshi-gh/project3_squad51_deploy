@@ -306,14 +306,25 @@ are preserved. The language preference uses the existing accessibility storage.
 Short ordering terms such as sweetness and ice use reviewed Spanish labels to
 avoid ambiguous dictionary matches. New menu names and other page text use the API.
 
-The server calls [MyMemory's keyless API](https://mymemory.translated.net/doc/spec.php)
-through `/api/translate`; no API key is needed.
-Anonymous usage is limited to [5,000 characters per day](https://mymemory.translated.net/doc/usagelimits.php).
-Set `MYMEMORY_EMAIL` to a valid contact email in the private `webapp/.env` and
-Render's Environment settings to use the documented free 50,000-character daily
-allowance. No account signup is required. This email is sent to MyMemory as the
-server-side `de` parameter; it is not embedded in the page or translation responses.
-The Blueprint declares this setting but its value must be supplied privately.
+The browser calls `/api/translate`. The server uses LibreTranslate for uncached
+English-to-Spanish text. Set the translator URL in the app's private `webapp/.env`
+and in its Render Environment settings:
+
+```text
+LIBRETRANSLATE_URL=https://your-translator.onrender.com
+```
+
+The translator runs as a separate service. The existing `render.yaml` declares
+its URL for the POS app; it does not provision the translator itself.
+`LIBRETRANSLATE_API_KEY` is optional for instances that require one and stays on
+the server. Requests contain English text and the target language; visitor IPs
+are not forwarded. Existing successful translations remain reusable through the
+same database/browser caches. Logs identify the provider as `libretranslate`.
+Calls run one at a time with a 90-second timeout to accommodate a sleeping free
+instance; cold starts and many uncached labels can still be slow. Configure
+`LT_REQ_LIMIT` on the translator service, not on the POS app.
+Changing environment variables requires restarting/redeploying the affected service.
+
 Successful translations are stored in PostgreSQL's `translation_cache` table and
 in browser local storage (`pos-translations-en-es-v1`, up to 2,000 segments).
 The server also keeps up to 2,000 segments in memory, shares concurrent lookups,
@@ -321,9 +332,9 @@ and limits requests per client. Saved translations do not expire: the English
 source text is the cache key, so editing a label or menu name requests a new
 translation. Database entries survive server restarts/deployments and are shared
 across clients. Browser entries survive page reloads and navigation. Cached text
-can still translate when MyMemory is rate-limited; only uncached text needs the API.
+can still translate when LibreTranslate is rate-limited; only uncached text needs the API.
 Reviewed Spanish labels take priority over browser cache entries.
-Page/menu text is sent to MyMemory, but customer-name elements and input values
+Page/menu text is sent to LibreTranslate, but customer-name elements and input values
 are excluded. Translations are machine generated and may be imperfect.
 
 Before deploying, apply `database/add_translation_cache.sql` to the same database
@@ -336,7 +347,8 @@ npm run cache:translations
 ```
 
 The command needs the development dependencies (`jsdom`), existing database
-settings, and `MYMEMORY_EMAIL`. It uses the live public kiosk menu by default;
+settings, and `LIBRETRANSLATE_URL` (plus an API key if required). It uses the
+live public kiosk menu by default;
 `TRANSLATION_MENU_URL` can select another deployment's `/api/kiosk/menu`.
 On the Windows certificate setup described below, run
 `node --use-system-ca scripts/cache-translations.js` instead. Successful entries
@@ -348,13 +360,13 @@ Storage failures leave the in-memory translation flow usable and log a sanitized
 An existing browser's old in-memory translations cannot be recovered after that
 page has closed; persistent storage starts with the prefill/next successful lookup.
 
-If a request fails or the free quota is exhausted, untranslated text stays usable
+If a request fails or the translator is rate-limited, untranslated text stays usable
 in English and a bilingual notice offers Retry / Reintentar. The language menu
 always retains both language names so users can return to English. Successful
 segments remain cached when retrying. A production service with higher traffic
-may need a translation provider with a larger quota.
+may need more translator capacity and a higher configured request limit.
 
-When MyMemory responds with HTTP 429, the server stops queued provider lookups
+When LibreTranslate responds with HTTP 429, the server stops queued provider lookups
 and shares a cooldown across clients in that server process. It honors the
 provider's `Retry-After` header, or waits one minute when no valid reset time is
 provided. Cached translations remain available. The browser shows a bilingual
@@ -363,12 +375,19 @@ automatically. This reduces repeated requests but cannot lift a provider quota
 or guarantee that the provider accepts requests after the waiting period.
 
 For deployment troubleshooting, retry Spanish on the live app and inspect Render's
-Logs for `Translation provider failure:`. The entry records whether a contact
-email is configured, how many segments failed, and the failure stage plus available
-HTTP/provider status or connection error code. Rate-limit failures also include
-the remaining cooldown in `retryAfterSeconds`. It excludes the email value,
-source text, and request URLs. These diagnostics identify failures; they do not
-resolve provider limits or connection problems automatically.
+Logs for `Translation provider failure:`. The entry records how many segments
+failed and the failure stage plus available HTTP/provider status or connection error code. Rate-limit failures also include
+the remaining cooldown in `retryAfterSeconds`. It excludes API keys, source text, and request URLs. These diagnostics identify
+failures; they do not resolve provider limits or connection problems automatically.
+
+Failed HTTP responses are also read for a provider explanation before throwing.
+The log can include `contentType`, `providerStatus`, and a
+`providerMessage` of up to 500 characters. Explanations are stripped of HTML and
+redacted for source text, API keys, email addresses, and URLs; they are not returned to
+the browser or saved in the translation table. Bodies over 16 KiB are omitted
+with `responseBodyTruncated: true`; unreadable bodies set
+`responseBodyUnreadable: true`. Neither case changes the original HTTP status
+or the provider cooldown.
 
 On a Windows network that uses a locally trusted certificate authority, Node may
 report `UNABLE_TO_VERIFY_LEAF_SIGNATURE` for outbound HTTPS even though the browser
