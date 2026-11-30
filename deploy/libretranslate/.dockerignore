@@ -1,0 +1,3 @@
+# The image installs its models from the upstream image; no local files are needed.
+*
+!Dockerfile
