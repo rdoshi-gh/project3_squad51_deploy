@@ -137,8 +137,16 @@
         });
         const price = make('strong', {}, '');
         const form = make('form', { class: 'kiosk-form-stack' });
-        const field = (label, control) => make('div', { class: 'kiosk-form-field' }, make('label', {}, label, control));
-        form.append(field('How many?', quantity), field('Drink size', size), field('Sweetness', sweetness), field('Ice level', ice));
+        const field = (id, label, control) => {
+            control.id = `kiosk-drink-${id}`;
+            return make('div', { class: 'field' }, make('label', { for: control.id }, label), control);
+        };
+        form.append(
+            field('quantity', 'How many?', quantity),
+            field('size', 'Drink size', size),
+            field('sweetness', 'Sweetness', sweetness),
+            field('ice', 'Ice level', ice)
+        );
         if (toppingControls.length) form.append(make('fieldset', {}, make('legend', {}, 'Make it extra special'), make('div', { class: 'kiosk-topping-options' }, toppingControls.map(({ topping, check }) => make('label', {}, check, `${topping.name} (+${money(topping.price)})`)))));
         const preview = () => {
             const drinkTotal = Math.round(Number(item.price) * SIZE_FACTORS[size.value] * 100);
@@ -216,12 +224,12 @@
                 make('div', { class: 'kiosk-reward-options' }, options)));
         };
         const error = make('p', { class: 'kiosk-message', role: 'alert' });
-        const place = make('button', { type: 'button', class: 'kiosk-primary', onclick: () => placeOrder(error, place), disabled: busy }, 'Place order');
+        const place = make('button', { type: 'button', class: 'kiosk-primary', onclick: () => placeOrder(error, place, renderLines), disabled: busy }, 'Place order');
         const total = make('strong', {}, '');
         const content = make('div', { class: 'kiosk-form-stack' }, list, rewardsHost, error, subtotalRow, discountRow, make('div', { class: 'kiosk-grand-total' }, make('span', {}, 'Order total'), total), make('div', { class: 'kiosk-dialog-actions' }, button('Keep browsing', () => dialog.close()), place));
         renderLines(); showDialog('One last look', content);
     }
-    async function placeOrder(error, submit) {
+    async function placeOrder(error, submit, renderLines) {
         if (busy) return;
         busy = true; submit.disabled = true; drawCartSummary(); error.textContent = '';
         try {
@@ -235,15 +243,23 @@
             const pointsNote = rewarded ? `${redeemedNote}You earned ${pluralPoints(result.pointsEarned)} and now have ${result.points}.` : '';
             const confirmation = make('div', { class: 'kiosk-form-stack' }, make('p', {}, 'Thank you! Your order has been sent to our team.'), ...(rewarded ? [make('p', { class: 'kiosk-points-earned' }, pointsNote)] : []), make('div', { class: 'kiosk-grand-total' }, make('span', {}, `Order #${result.order_id}`), make('strong', {}, money(result.total))), make('div', { class: 'kiosk-dialog-actions' }, button('Start a new order', () => dialog.close(), true)));
             showDialog('You made a good choice!', confirmation); announce(`Order ${result.order_id} placed successfully. ${pointsNote}`);
-        } catch (err) { error.textContent = err.message; loadRewards(); }
-        finally { busy = false; drawCartSummary(); }
+        } catch (err) {
+            error.textContent = err.message;
+            await loadRewards();
+        } finally {
+            busy = false;
+            drawCartSummary();
+            if (submit.isConnected) renderLines();
+        }
     }
     document.getElementById('kiosk-name-form').addEventListener('submit', event => {
         event.preventDefault(); nameError.textContent = '';
         const value = nameInput.value.trim();
         if (!value || value.length > 40) { nameError.textContent = 'Please enter a name (up to 40 characters).'; nameInput.focus(); return; }
         customerName = value; document.getElementById('kiosk-name-greeting').textContent = customerName;
-        welcome.hidden = true; orderScreen.hidden = false; cartBar.hidden = false; drawCartSummary();
+        welcome.hidden = true;
+        orderScreen.hidden = cartBar.hidden = document.getElementById('kiosk-order-badge').hidden = false;
+        drawCartSummary();
         document.getElementById('kiosk-menu').scrollIntoView({ behavior: 'smooth' });
     });
     document.getElementById('kiosk-review').addEventListener('click', reviewCart);

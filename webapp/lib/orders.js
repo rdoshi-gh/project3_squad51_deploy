@@ -15,6 +15,7 @@ function buildOrder(raw, menu) {
         if (!line || typeof line !== 'object' || Array.isArray(line)) throw new InputError('Choose a valid order item.');
         const item = byId.get(id(line.menuItemId));
         if (!item || String(item.category).toLowerCase() === 'topping') throw new InputError('Choose an available drink or food item.');
+        if (item.is_active === false) throw new InputError(`${item.name} is no longer available. Remove it from this order and try again.`, 409);
         const quantity = number(line.quantity, 'Quantity', { min: 1, max: 99, integer: true });
         const sweetness = number(line.sweetness ?? 100, 'Sweetness', { min: 0, max: 100, integer: true });
         const size = line.size ?? 'Regular';
@@ -26,6 +27,7 @@ function buildOrder(raw, menu) {
         const toppings = toppingIds.map(toppingId => {
             const topping = byId.get(toppingId);
             if (!topping || String(topping.category).toLowerCase() !== 'topping') throw new InputError('Choose an available topping.');
+            if (topping.is_active === false) throw new InputError(`${topping.name} is no longer available. Edit the item to remove this topping and try again.`, 409);
             return topping;
         });
         const sizeFactor = SIZE_FACTORS[size];
@@ -52,7 +54,7 @@ async function saveOrder(db, employeeId, raw, customerName = '', { customerId, r
     return db.transaction(async client => {
         const orderId = await db.nextId(client, 'customer_orders', 'order_id');
         let itemId = await db.nextId(client, 'order_items', 'order_item_id');
-        const menu = (await client.query('SELECT menu_item_id, name, category, price FROM menu_items')).rows;
+        const menu = (await client.query('SELECT menu_item_id, name, category, price, is_active FROM menu_items')).rows;
         const order = buildOrder(raw, menu);
         const { discountCents, totalCents } = applyReward(order.totalCents, reward);
         const allMenuIds = [...new Set(order.lines.flatMap(line => [line.menuItemId, ...line.toppings]))];

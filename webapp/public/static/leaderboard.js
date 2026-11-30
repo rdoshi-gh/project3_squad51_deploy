@@ -4,6 +4,7 @@
     const error = document.getElementById('leaderboard-error');
     const refresh = document.getElementById('leaderboard-refresh');
     const personal = document.getElementById('leaderboard-personal');
+    const rankSummary = document.getElementById('leaderboard-rank-summary');
     const nameForm = document.getElementById('leaderboard-name-form');
     const nameInput = document.getElementById('leaderboard-display-name');
     const saveName = document.getElementById('leaderboard-save-name');
@@ -12,7 +13,7 @@
     let loading = false, saving = false, nameDirty = false;
 
     function renderPersonal(me) {
-        personal.hidden = !me;
+        personal.hidden = rankSummary.hidden = !me;
         document.getElementById('leaderboard-signin').hidden = Boolean(me);
         if (!me) {
             nameInput.value = '';
