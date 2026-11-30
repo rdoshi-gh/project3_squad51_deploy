@@ -31,6 +31,87 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
         return Math.ceil((blockedUntil - now()) / 1000);
     }
 
+    function providerExplanation(value, source) {
+        if (typeof value !== 'string') return '';
+        // Decode common escaping before redaction, so a provider's HTML/URL-
+        // encoded copy of the contact address or source cannot bypass it.
+        let message = value;
+        for (let pass = 0; pass < 2; pass++) {
+            message = message.replace(/&(?:amp|lt|gt|quot|apos|commat|colon|sol|period|#\d+|#x[0-9a-f]+);/gi, entity => {
+                const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", commat: '@', colon: ':', sol: '/', period: '.' };
+                const key = entity.slice(1, -1).toLowerCase();
+                if (!key.startsWith('#')) return named[key];
+                const code = key.startsWith('#x') ? parseInt(key.slice(2), 16) : Number(key.slice(1));
+                return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : ' ';
+            }).replace(/(?:%[0-9a-f]{2})+/gi, encoded => {
+                try { return decodeURIComponent(encoded); } catch { return '[encoded]'; }
+            });
+        }
+        message = message.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ')
+            .replace(/<[^>]*>/g, ' ');
+        for (const sensitive of [contactEmail.trim(), source]) {
+            if (!sensitive) continue;
+            const literal = sensitive.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            message = message.replace(new RegExp(literal, 'gi'), '[redacted]');
+        }
+        return message.replace(/https?:\/\/[^\s<>"']+/gi, '[url]')
+            .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
+            .replace(/[\s\x00-\x1f\x7f]+/g, ' ').trim().slice(0, 500);
+    }
+
+    function recordProviderFailure(data, source, diagnostic) {
+        if (data && typeof data === 'object') {
+            diagnostic.providerStatus = Number(data.responseStatus) || null;
+            if (typeof data.quotaFinished === 'boolean') diagnostic.quotaFinished = data.quotaFinished;
+        }
+        const detail = typeof data === 'string' ? data
+            : [data?.responseDetails, data?.error?.message, data?.error, data?.message]
+                .find(value => typeof value === 'string' && value.trim());
+        const message = providerExplanation(detail, source);
+        if (message) diagnostic.providerMessage = message;
+    }
+
+    async function recordHttpFailure(response, source, diagnostic) {
+        const type = response.headers?.get('content-type')?.split(';')[0].trim().toLowerCase();
+        if (type && /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/.test(type)) diagnostic.contentType = type;
+        try {
+            let raw;
+            if (response.body?.getReader) {
+                const reader = response.body.getReader(), chunks = [];
+                let size = 0;
+                try {
+                    while (true) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        size += value.byteLength;
+                        if (size > 16384) {
+                            diagnostic.responseBodyTruncated = true;
+                            await reader.cancel();
+                            return; // Do not log potentially cut-off sensitive text.
+                        }
+                        chunks.push(value);
+                    }
+                    raw = Buffer.concat(chunks).toString('utf8');
+                } finally { reader.releaseLock(); }
+            } else if (typeof response.text === 'function') {
+                raw = await response.text();
+                if (Buffer.byteLength(raw, 'utf8') > 16384) {
+                    diagnostic.responseBodyTruncated = true;
+                    return;
+                }
+            } else if (typeof response.json === 'function') {
+                recordProviderFailure(await response.json(), source, diagnostic);
+                return;
+            } else return;
+            let data;
+            try { data = JSON.parse(raw); } catch { data = raw; }
+            recordProviderFailure(data, source, diagnostic);
+        } catch {
+            // Keep the original HTTP status/cooldown even if its body is unreadable.
+            diagnostic.responseBodyUnreadable = true;
+        }
+    }
+
     async function translate(text) {
         if (cache.has(text)) return cache.get(text);
         if (pending.has(text)) return pending.get(text);
@@ -55,21 +136,27 @@ function createTranslator({ fetchImpl = fetch, now = Date.now, contactEmail = ''
                 diagnostic.stage = 'http';
                 diagnostic.httpStatus = response.status || null;
                 if (response.status === 429) diagnostic.retryAfterSeconds = providerCooldown(response);
-                if (!response.ok) throw new Error('Translation service unavailable.');
+                if (!response.ok) {
+                    await recordHttpFailure(response, text, diagnostic);
+                    throw new Error('Translation service unavailable.');
+                }
                 diagnostic.stage = 'json';
                 const data = await response.json();
                 diagnostic.stage = data.quotaFinished ? 'quota' : 'provider';
                 diagnostic.providerStatus = Number(data.responseStatus) || null;
                 if (Number(data.responseStatus) === 429) diagnostic.retryAfterSeconds = providerCooldown(response);
-                if (Number(data.responseStatus) !== 200 || data.quotaFinished) throw new Error('Translation service limit reached.');
+                if (Number(data.responseStatus) !== 200 || data.quotaFinished) {
+                    recordProviderFailure(data, text, diagnostic);
+                    throw new Error('Translation service limit reached.');
+                }
                 diagnostic.stage = 'translation';
                 const value = data.responseData?.translatedText;
                 if (!validTranslation(value)) throw new Error('Invalid translation response.');
                 remember(text, value);
                 return value;
             } catch (cause) {
-                // Only structured status/code fields are retained. Error messages
-                // can contain the request URL, contact email, or translated text.
+                // Never log cause.message: it can include request URLs or secrets.
+                // Provider explanations above are bounded and redacted separately.
                 const code = cause?.cause?.code || cause?.code || cause?.name;
                 if (typeof code === 'string' && /^[A-Za-z0-9_]{1,64}$/.test(code)) diagnostic.code = code;
                 const error = new InputError('Spanish translation is temporarily unavailable or its free daily limit has been reached. Please try again later.', 503);

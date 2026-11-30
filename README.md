@@ -370,6 +370,15 @@ the remaining cooldown in `retryAfterSeconds`. It excludes the email value,
 source text, and request URLs. These diagnostics identify failures; they do not
 resolve provider limits or connection problems automatically.
 
+Failed HTTP responses are also read for a provider explanation before throwing.
+The log can include `contentType`, `providerStatus`, `quotaFinished`, and a
+`providerMessage` of up to 500 characters. Explanations are stripped of HTML and
+redacted for source text, contact addresses, and URLs; they are not returned to
+the browser or saved in the translation table. Bodies over 16 KiB are omitted
+with `responseBodyTruncated: true`; unreadable bodies set
+`responseBodyUnreadable: true`. Neither case changes the original HTTP status
+or the provider cooldown.
+
 On a Windows network that uses a locally trusted certificate authority, Node may
 report `UNABLE_TO_VERIFY_LEAF_SIGNATURE` for outbound HTTPS even though the browser
 works. With Node 22.19+ or Node 24.6+, use the system trust store (certificate

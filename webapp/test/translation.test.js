@@ -136,6 +136,77 @@ test('deployment diagnostics identify connection failures without leaking email,
     assert.doesNotMatch(logs[0], /private@example|https:|PrivateText/);
 });
 
+test('HTTP 429 diagnostics include a redacted provider explanation without exposing it to the browser', async () => {
+    const logs = [];
+    const handler = createTranslator({ contactEmail: 'private@example.com',
+        logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => new Response(JSON.stringify({
+            responseStatus: 429, quotaFinished: true,
+            responseDetails: 'Daily quota reached for PRIVATE@example.com; query PrivateText at https://provider.example/get?q=PrivateText',
+            responseData: { translatedText: 'Do not log this field' }
+        }), { status: 429, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Retry-After': '86400' } }) });
+    const result = await request(handler, ['PrivateText']);
+    assert.deepEqual(result, { translations: [null], retryAfterSeconds: 86400 });
+    const diagnostic = JSON.parse(logs[0].slice(logs[0].indexOf('{'))).reasons[0];
+    assert.equal(diagnostic.stage, 'http');
+    assert.equal(diagnostic.httpStatus, 429);
+    assert.equal(diagnostic.providerStatus, 429);
+    assert.equal(diagnostic.quotaFinished, true);
+    assert.equal(diagnostic.contentType, 'application/json');
+    assert.match(diagnostic.providerMessage, /Daily quota reached/);
+    assert.doesNotMatch(logs.join(' '), /private@example|PrivateText|https:|Do not log this field/i);
+    assert.ok(!JSON.stringify(result).includes('Daily quota'));
+});
+
+test('HTML provider failures are readable and redact escaped email, URL, and source text', async () => {
+    const logs = [];
+    const handler = createTranslator({ contactEmail: 'private@example.com',
+        logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => new Response(
+            '<html><head><style>hidden CSS</style><script>hidden script</script></head><body><h1>Too Many Requests</h1>'
+            + '<p>Data center limit: private&#64;example.com Private%54ext https%3A%2F%2Fprovider.example%2Fprivate</p></body></html>',
+            { status: 429, headers: { 'Content-Type': 'text/html', 'Retry-After': '90' } }) });
+    assert.equal((await request(handler, ['PrivateText'])).retryAfterSeconds, 90);
+    assert.match(logs[0], /Too Many Requests/);
+    assert.match(logs[0], /Data center limit/);
+    assert.doesNotMatch(logs[0], /private@example|PrivateText|provider\.example|hidden CSS|hidden script|<html>/i);
+});
+
+test('provider errors inside HTTP 200 also log explanations without caching failures', async () => {
+    const logs = [], writes = [];
+    const handler = createTranslator({ store: { read: async () => [], write: async entries => writes.push(entries) },
+        logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => new Response(JSON.stringify({
+            responseStatus: 403, quotaFinished: true, responseDetails: 'Daily free allowance exhausted.'
+        }), { headers: { 'Content-Type': 'application/json' } }) });
+    assert.deepEqual(await request(handler, ['PrivateText']), { translations: [null] });
+    assert.match(logs[0], /Daily free allowance exhausted/);
+    assert.match(logs[0], /"quotaFinished":true/);
+    assert.equal(writes.length, 0);
+});
+
+test('oversized failure bodies are canceled and omitted while honoring Retry-After', async () => {
+    let canceled = false;
+    const logs = [];
+    const handler = createTranslator({ logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => new Response(
+        new ReadableStream({ start(controller) { controller.enqueue(new TextEncoder().encode('PrivateText '.repeat(2000))); },
+            cancel() { canceled = true; } }),
+        { status: 429, headers: { 'Retry-After': '60' } }) });
+    assert.equal((await request(handler, ['PrivateText'])).retryAfterSeconds, 60);
+    assert.equal(canceled, true);
+    assert.match(logs[0], /"responseBodyTruncated":true/);
+    assert.doesNotMatch(logs[0], /PrivateText|providerMessage/);
+});
+
+test('unreadable failure bodies keep the HTTP status and do not leak read errors', async () => {
+    const logs = [];
+    const handler = createTranslator({ logger: { warn: (...args) => logs.push(args.join(' ')) }, fetchImpl: async () => ({
+        ok: false, status: 429, headers: new Headers({ 'Retry-After': '60' }),
+        text: async () => { throw new Error('PrivateText https://secret.example/'); }
+    }) });
+    assert.equal((await request(handler, ['PrivateText'])).retryAfterSeconds, 60);
+    assert.match(logs[0], /"httpStatus":429/);
+    assert.match(logs[0], /"responseBodyUnreadable":true/);
+    assert.doesNotMatch(logs[0], /PrivateText|secret\.example/);
+});
+
 test('provider HTTP 429 stops queued lookups, shares cooldown across clients, and recovers after Retry-After', async () => {
     let time = 0, calls = 0, limited = true;
     const logs = [];
