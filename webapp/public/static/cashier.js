@@ -2,22 +2,24 @@
     const { h, api, send, button, field, input, select, table, modal, confirm, announce, money } = POS;
     const grid = document.getElementById('menu-grid'), error = document.getElementById('cashier-message');
     const dialog = document.getElementById('modal');
-    // Must match the size prices in lib/orders.js, which sets the final total.
-    const SIZE_FACTORS = Object.freeze({ Small: 0.8, Regular: 1, Large: 1.25 });
     let menu = [], order = [], undo = [], redo = [], category = 'All Items', committing = false;
     const snapshot = () => structuredClone(order);
     const find = id => menu.find(item => Number(item.menu_item_id) === Number(id));
     const cents = item => Math.round(Number(item.price) * 100);
-    const drinkCents = line => Math.round(Number(find(line.menuItemId).price) * SIZE_FACTORS[line.size] * 100);
-    const each = line => drinkCents(line) + line.toppings.reduce((sum, id) => sum + cents(find(id)), 0);
+    const SIZE_FACTORS = Object.freeze({ Small: 0.8, Regular: 1, Large: 1.25 });
+    const each = line => Math.round(Number(find(line.menuItemId).price) * SIZE_FACTORS[line.size || 'Regular'] * 100) + line.toppings.reduce((sum, id) => sum + cents(find(id)), 0);
     const total = () => order.reduce((sum, line) => sum + each(line) * line.quantity, 0);
-    const options = line => `${line.size} · ${line.sweetness}% sweetness · ${line.ice === 'No' ? 'No ice' : `${line.ice} ice`}${line.toppings.length ? ` · ${line.toppings.map(id => find(id).name).join(', ')}` : ''}`;
+    const options = line => `${line.size || 'Regular'} · ${line.sweetness}% sweetness · ${line.ice === 'No' ? 'No ice' : `${line.ice} ice`}${line.toppings.length ? ` · ${line.toppings.map(id => find(id).name).join(', ')}` : ''}`;
     function change(action) { undo.push(snapshot()); if (undo.length > 50) undo.shift(); redo = []; action(); drawOrder(); }
     function drawMenu() {
         const normalize = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
         const search = normalize(document.getElementById('menu-search').value);
         const rows = menu.filter(item => item.category.toLowerCase() !== 'topping' && (category === 'All Items' || item.category === category)
             && normalize(window.POSLanguage ? window.POSLanguage.searchText(item.name) : item.name).includes(search));
+        const sort = document.getElementById('menu-sort').value;
+        const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+        if (sort.startsWith('name-')) rows.sort((a, b) => byName(a, b) * (sort === 'name-desc' ? -1 : 1));
+        else if (sort.startsWith('price-')) rows.sort((a, b) => (Number(a.price) - Number(b.price)) * (sort === 'price-desc' ? -1 : 1) || byName(a, b));
         grid.replaceChildren(...(rows.length ? rows.map(item => h('button', { type: 'button', class: 'menu-item', onclick: () => customize(item) }, h('strong', {}, item.name), h('span', {}, money(item.price)))) : [h('p', { class: 'empty' }, 'No matching menu items.')]));
     }
     function drawOrder() {
@@ -83,6 +85,7 @@
     }
     dialog.addEventListener('cancel', event => { if (committing) event.preventDefault(); });
     document.getElementById('menu-search').addEventListener('input', drawMenu);
+    document.getElementById('menu-sort').addEventListener('change', drawMenu);
     document.addEventListener('translation:updated', () => {
         if (document.getElementById('menu-search').value.trim()) drawMenu();
     });
