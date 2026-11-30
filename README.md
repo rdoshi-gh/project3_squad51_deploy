@@ -157,11 +157,13 @@ and end after checkout, since the kiosk is shared.
 
 **Lifetime Points.** Run `database/add_lifetime_points.sql` after
 `database/add_customers.sql` before deploying this branch. This adds a separate
-earned-points counter without changing redeemable balances. Existing accounts
-start at zero because previous redemption totals were not stored. Each signed-in
+earned-points counter without changing redeemable balances. Then run
+`database/backfill_lifetime_points.sql` to raise lifetime totals to at least each
+customer's current redeemable balance while preserving higher lifetime totals.
+Earlier redeemed points cannot be reconstructed from the current balance. Each signed-in
 purchase adds its earned points to both counters inside the order transaction;
 redemptions reduce only the redeemable balance. Failed orders roll back both.
-The migration can be run again without resetting tracked Lifetime Points.
+Both migrations can be run again without lowering tracked Lifetime Points.
 
 **Leaderboard API.** Run `database/add_leaderboard_profiles.sql` after the
 Lifetime Points migration. `GET /api/kiosk/leaderboard` returns the Top 10
