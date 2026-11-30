@@ -16,6 +16,10 @@
         const search = normalize(document.getElementById('menu-search').value);
         const rows = menu.filter(item => item.category.toLowerCase() !== 'topping' && (category === 'All Items' || item.category === category)
             && normalize(window.POSLanguage ? window.POSLanguage.searchText(item.name) : item.name).includes(search));
+        const sort = document.getElementById('menu-sort').value;
+        const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+        if (sort.startsWith('name-')) rows.sort((a, b) => byName(a, b) * (sort === 'name-desc' ? -1 : 1));
+        else if (sort.startsWith('price-')) rows.sort((a, b) => (Number(a.price) - Number(b.price)) * (sort === 'price-desc' ? -1 : 1) || byName(a, b));
         grid.replaceChildren(...(rows.length ? rows.map(item => h('button', { type: 'button', class: 'menu-item', onclick: () => customize(item) }, h('strong', {}, item.name), h('span', {}, money(item.price)))) : [h('p', { class: 'empty' }, 'No matching menu items.')]));
     }
     function drawOrder() {
@@ -81,6 +85,7 @@
     }
     dialog.addEventListener('cancel', event => { if (committing) event.preventDefault(); });
     document.getElementById('menu-search').addEventListener('input', drawMenu);
+    document.getElementById('menu-sort').addEventListener('change', drawMenu);
     document.addEventListener('translation:updated', () => {
         if (document.getElementById('menu-search').value.trim()) drawMenu();
     });
