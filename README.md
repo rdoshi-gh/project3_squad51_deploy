@@ -48,7 +48,7 @@ Other navigation stays within the selected employee workspace.
 
 ## Included workflows
 
-- Cashier: category/search menu, quantities, sweetness, ice, toppings, line edits,
+- Cashier: category/search menu, quantities, drink sizes, sweetness, ice, toppings, line edits,
   removal, reset, undo/redo, review, order completion, employee profile, and a
   read-only published schedule opened from the top-bar Schedule button.
 - Checkout: server-side menu prices, topping quantities, recipe-based stock
