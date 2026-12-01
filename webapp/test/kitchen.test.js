@@ -43,7 +43,7 @@ test('kitchen retrieves in-progress/ready orders with their item quantities', as
             if (sql.includes('FROM order_items')) {
                 return [
                     { order_id: 101, name: 'Brown Sugar Milk Tea', category: 'Milk Tea', quantity: 2,
-                        size: 'Large', sweetness: 50, ice: 'No', topping_ids: [], toppings: [] },
+                        size: 'Large', sweetness: 150, temperature: 'Hot', ice: 'No', topping_ids: [], toppings: [] },
                     { order_id: 100, name: 'Taro Milk Tea', category: 'Milk Tea', quantity: 1 }
                 ];
             }
@@ -54,7 +54,7 @@ test('kitchen retrieves in-progress/ready orders with their item quantities', as
     assert.equal(result.inProgress.length, 1);
     assert.equal(result.ready.length, 1);
     assert.deepEqual(result.inProgress[0].items, [
-        { name: 'Brown Sugar Milk Tea', category: 'Milk Tea', quantity: 2, size: 'Large', sweetness: 50, ice: 'No', toppings: [] }
+        { name: 'Brown Sugar Milk Tea', category: 'Milk Tea', quantity: 2, size: 'Large', sweetness: 150, temperature: 'Hot', ice: 'No', toppings: [] }
     ]);
     assert.deepEqual(calls[2].params, [[101, 100]]);
 });

@@ -11,9 +11,7 @@ test('Lifetime Points migration, redemption, and order rollback in PostgreSQL', 
     t.after(() => fixture.close());
     const { db } = fixture;
     await db.query(`CREATE TEMP TABLE customers (customer_id INT PRIMARY KEY, email TEXT, points INT NOT NULL DEFAULT 0);
-        INSERT INTO customers VALUES (1, 'test@example.invalid', 60);
-        ALTER TABLE order_items ADD COLUMN size TEXT, ADD COLUMN sweetness INT,
-            ADD COLUMN ice TEXT, ADD COLUMN topping_ids INT[], ADD COLUMN unit_price NUMERIC(8,2);`);
+        INSERT INTO customers VALUES (1, 'test@example.invalid', 60);`);
     const migration = readFileSync(path.join(__dirname, '../../database/add_lifetime_points.sql'), 'utf8');
     await db.query(migration);
     assert.deepEqual(await db.query('SELECT points, lifetime_points FROM customers'), [{ points: 60, lifetime_points: 0 }]);

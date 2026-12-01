@@ -66,6 +66,17 @@ test('cashier totals use database prices and count toppings for each drink', () 
     assert.throws(() => buildOrder([{ menuItemId: 1, quantity: 1, toppings: [1] }], menu));
 });
 
+test('checkout accepts up to 150% sweetness, defaults to cold, and saves hot drinks without ice', () => {
+    const orderItem = { menuItemId: 1, quantity: 1 };
+    const order = buildOrder([orderItem, { ...orderItem, temperature: 'Hot', sweetness: 150, ice: 'Extra' }], menu);
+    assert.deepEqual(order.lines.map(({ temperature, sweetness, ice }) => [temperature, sweetness, ice]), [
+        ['Cold', 100, 'Regular'], ['Hot', 150, 'No']
+    ]);
+    assert.equal(order.totalCents, 1050);
+    assert.throws(() => buildOrder([{ ...orderItem, sweetness: 151 }], menu), /sweetness/i);
+    assert.throws(() => buildOrder([{ ...orderItem, temperature: 'Warm' }], menu), /temperature/i);
+});
+
 test('restock report excludes equal/above thresholds and preserves item units', async () => {
     const db = { query: async (sql) => {
         assert.match(sql, /quantity\s*<\s*reorder_level/);

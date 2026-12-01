@@ -9,7 +9,12 @@
     const SIZE_FACTORS = Object.freeze({ Small: 0.8, Regular: 1, Large: 1.25 });
     const each = line => Math.round(Number(find(line.menuItemId).price) * SIZE_FACTORS[line.size || 'Regular'] * 100) + line.toppings.reduce((sum, id) => sum + cents(find(id)), 0);
     const total = () => order.reduce((sum, line) => sum + each(line) * line.quantity, 0);
-    const options = line => `${line.size || 'Regular'} · ${line.sweetness}% sweetness · ${line.ice === 'No' ? 'No ice' : `${line.ice} ice`}${line.toppings.length ? ` · ${line.toppings.map(id => find(id).name).join(', ')}` : ''}`;
+    const options = line => {
+        const details = [line.size || 'Regular', `${line.sweetness}% sweetness`, line.temperature];
+        if (line.temperature === 'Cold') details.push(`${line.ice} ice`);
+        if (line.toppings.length) details.push(line.toppings.map(id => find(id).name).join(', '));
+        return details.join(' · ');
+    };
     function change(action) { undo.push(snapshot()); if (undo.length > 50) undo.shift(); redo = []; action(); drawOrder(); }
     function drawMenu() {
         const normalize = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -39,15 +44,22 @@
         const existing = index === undefined ? null : order[index];
         const quantity = input(existing?.quantity || 1, 'number', { min: 1, max: 99, step: 1 });
         const size = select(Object.keys(SIZE_FACTORS).map(value => ({ value, label: `${value}${value === 'Small' ? ' · 20% less' : value === 'Large' ? ' · 25% more' : ''}` })), existing?.size || 'Regular');
-        const sweetness = select([0, 25, 50, 75, 100].map(value => ({ value, label: `${value}%` })), existing?.sweetness ?? 100);
-        const ice = select(['No', 'Light', 'Regular', 'Extra'].map(value => ({ value, label: value === 'No' ? 'No ice' : `${value} ice` })), existing?.ice || 'Regular');
+        const sweetness = select([0, 25, 50, 75, 100, 125, 150].map(value => ({ value, label: `${value}%` })), existing?.sweetness ?? 100);
+        const temperature = select(['Cold', 'Hot'].map(value => ({ value, label: value })), existing?.temperature || 'Cold');
+        const ice = select(['No', 'Light', 'Regular', 'Extra'].map(value => ({ value, label: `${value} ice` })), existing?.temperature === 'Cold' ? existing.ice : 'Regular');
+        const iceField = field('Ice level', ice);
+        const updateIce = () => { iceField.hidden = ice.disabled = temperature.value === 'Hot'; };
+        temperature.addEventListener('change', updateIce);
+        updateIce();
         const toppingControls = menu.filter(topping => topping.category.toLowerCase() === 'topping').map(topping => ({ item: topping,
             control: h('input', { type: 'checkbox', value: topping.menu_item_id, checked: existing?.toppings.includes(Number(topping.menu_item_id)) || false }) }));
         const preview = h('strong'), form = h('form');
-        const draft = () => ({ menuItemId: Number(item.menu_item_id), quantity: Number(quantity.value), size: size.value, sweetness: Number(sweetness.value), ice: ice.value,
+        const draft = () => ({ menuItemId: Number(item.menu_item_id), quantity: Number(quantity.value), size: size.value, sweetness: Number(sweetness.value),
+            temperature: temperature.value, ice: temperature.value === 'Hot' ? 'No' : ice.value,
             toppings: toppingControls.filter(row => row.control.checked).map(row => Number(row.item.menu_item_id)) });
         const updatePrice = () => { const line = draft(); preview.textContent = `Item Total: ${money(each(line) * (Number.isFinite(line.quantity) ? line.quantity : 0) / 100)}`; };
-        form.append(h('div', { class: 'form-row' }, field('Quantity', quantity), field('Drink size', size)), h('div', { class: 'form-row' }, field('Sweetness', sweetness), field('Ice Level', ice)));
+        form.append(h('div', { class: 'form-row' }, field('Quantity', quantity), field('Drink size', size)),
+            field('Sweetness', sweetness), h('div', { class: 'form-row' }, field('Temperature', temperature), iceField));
         if (toppingControls.length) form.append(h('fieldset', {}, h('legend', {}, 'Toppings'), h('div', { class: 'checkbox-list' }, toppingControls.map(({ item: topping, control }) => h('label', {}, control, `${topping.name} (+${money(topping.price)})`)))));
         const save = h('button', { type: 'submit', class: 'primary' }, existing ? 'Update Item' : 'Add to Order');
         form.append(preview, h('div', { class: 'dialog-footer' }, button('Cancel', () => dialog.close()), save));
@@ -57,7 +69,7 @@
             change(() => {
                 if (existing) order[index] = line;
                 else {
-                    const match = order.find(row => row.menuItemId === line.menuItemId && row.size === line.size && row.ice === line.ice && row.sweetness === line.sweetness && [...row.toppings].sort().join(',') === [...line.toppings].sort().join(',') && row.quantity + line.quantity <= 99);
+                    const match = order.find(row => row.menuItemId === line.menuItemId && row.size === line.size && row.temperature === line.temperature && row.ice === line.ice && row.sweetness === line.sweetness && [...row.toppings].sort().join(',') === [...line.toppings].sort().join(',') && row.quantity + line.quantity <= 99);
                     if (match) match.quantity += line.quantity; else order.push(line);
                 }
             });

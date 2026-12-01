@@ -26,7 +26,7 @@ function buildItems(rows) {
             item.quantity -= covered;
             if (item.quantity > 0) items.push(item);
         } else {
-            items.push({ ...item, size: row.size, sweetness: Number(row.sweetness), ice: row.ice, toppings: row.toppings || [] });
+            items.push({ ...item, size: row.size, sweetness: Number(row.sweetness), temperature: row.temperature, ice: row.ice, toppings: row.toppings || [] });
         }
     }
     return items;
@@ -57,7 +57,7 @@ async function getKitchenOrders(db) {
 
     const rows = await db.query(`
         SELECT oi.order_id, oi.menu_item_id, oi.quantity, m.name, m.category,
-            oi.size, oi.sweetness, oi.ice, oi.topping_ids,
+            oi.size, oi.sweetness, oi.temperature, oi.ice, oi.topping_ids,
             ARRAY(SELECT t.name::text FROM menu_items t WHERE t.menu_item_id = ANY(oi.topping_ids)
                 ORDER BY t.name) AS toppings
         FROM order_items oi
