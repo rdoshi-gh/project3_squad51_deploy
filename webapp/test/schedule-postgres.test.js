@@ -38,7 +38,7 @@ test('scheduler excludes kiosk rows and rejects kiosk shifts, including when edi
     const fixture = await openFixture();
     t.after(() => fixture.close());
     const { db } = fixture;
-    await db.query("INSERT INTO employees VALUES (6, ' KiOsK ', 'Cashier')");
+    await db.query("UPDATE employees SET name = ' KiOsK ', role = 'Cashier' WHERE employee_id = 6");
     const week = '2026-11-16';
     const draft = { employee_id: 6, week_start: week, shift_date: week, start_time: '09:00', end_time: '12:00', role: 'Cashier' };
     await assert.rejects(saveShift(db, draft), error => error.status === 409);

@@ -153,8 +153,10 @@ const kitchenOrder = (order_id, minutes, source = 'kiosk') => ({ order_id, sourc
         size: 'Large', sweetness: 100, ice: 'No', toppings: ['Tapioca Pearls'] }] });
 
 test('kitchen tickets show drink options, order source, and a worded wait status', async t => {
+    const hot = kitchenOrder(2, 10);
+    Object.assign(hot.items[0], { temperature: 'Hot', sweetness: 150 });
     const ui = await openPage(t, 'kitchen', { language: 'en',
-        kitchen: () => [kitchenOrder(1, 75), kitchenOrder(2, 10), kitchenOrder(3, 5), kitchenOrder(4, 4, 'cashier')] });
+        kitchen: () => [kitchenOrder(1, 75), hot, kitchenOrder(3, 5), kitchenOrder(4, 4, 'cashier')] });
     await waitFor(() => ui.d.querySelectorAll('.order-wait[data-level]').length === 4);
     const text = selector => [...ui.d.querySelectorAll(selector)].map(node => node.textContent);
     assert.deepEqual(text('.order-source'), ['Kiosk', 'Kiosk', 'Kiosk', 'Cashier']);
@@ -162,6 +164,8 @@ test('kitchen tickets show drink options, order source, and a worded wait status
     assert.deepEqual(text('.order-wait-value'), ['1 h 15 min', '10 min', '5 min', '4 min']);
     assert.deepEqual(text('.order-card:first-child .drink-options li'), ['Large size', '100% sweetness', 'No ice', '+ Tapioca Pearls']);
     assert.deepEqual(text('.order-card:first-child .drink-options .changed'), ['Large size', 'No ice', '+ Tapioca Pearls']);
+    assert.deepEqual(text('[data-order-id="2"] .drink-options .changed'), ['Large size', '150% sweetness', 'Hot', '+ Tapioca Pearls']);
+    assert.deepEqual(text('[data-order-id="2"] .drink-options li'), ['Large size', '150% sweetness', 'Hot', '+ Tapioca Pearls']);
 });
 
 test('kitchen wait timers update without rebuilding cards or translating the minutes', async t => {

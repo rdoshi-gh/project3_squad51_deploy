@@ -15,16 +15,21 @@ async function openFixture() {
             CREATE TEMP TABLE employees (employee_id INT PRIMARY KEY, name VARCHAR(150), role VARCHAR(50)) ON COMMIT DROP;
             CREATE TEMP TABLE menu_items (menu_item_id INT PRIMARY KEY, name VARCHAR(150), category VARCHAR(150), price NUMERIC(6,2), is_active BOOLEAN NOT NULL DEFAULT TRUE) ON COMMIT DROP;
             CREATE TEMP TABLE inventory_items (inventory_item_id INT PRIMARY KEY, name VARCHAR(150), quantity NUMERIC(10,2), unit VARCHAR(50), reorder_level NUMERIC(10,2)) ON COMMIT DROP;
-            CREATE TEMP TABLE customer_orders (order_id INT PRIMARY KEY, employee_id INT REFERENCES employees, order_timestamp TIMESTAMP, total_price NUMERIC(8,2)) ON COMMIT DROP;
-            CREATE TEMP TABLE order_items (order_item_id INT PRIMARY KEY, order_id INT REFERENCES customer_orders, menu_item_id INT REFERENCES menu_items, quantity INT) ON COMMIT DROP;
+            CREATE TEMP TABLE customer_orders (order_id INT PRIMARY KEY, employee_id INT REFERENCES employees, order_timestamp TIMESTAMP, total_price NUMERIC(8,2),
+                kitchen_status TEXT NOT NULL DEFAULT 'in_progress', ready_at TIMESTAMP) ON COMMIT DROP;
+            CREATE TEMP TABLE order_items (order_item_id INT PRIMARY KEY, order_id INT REFERENCES customer_orders, menu_item_id INT REFERENCES menu_items, quantity INT,
+                size TEXT NOT NULL DEFAULT 'Regular', sweetness INT NOT NULL DEFAULT 100 CHECK (sweetness BETWEEN 0 AND 150),
+                ice TEXT NOT NULL DEFAULT 'Regular', temperature TEXT NOT NULL DEFAULT 'Cold' CHECK (temperature = 'Cold' OR (temperature = 'Hot' AND ice = 'No')),
+                topping_ids INT[] NOT NULL DEFAULT '{}', unit_price NUMERIC(8,2) NOT NULL DEFAULT 0) ON COMMIT DROP;
             CREATE TEMP TABLE recipes (recipe_id INT PRIMARY KEY, menu_item_id INT REFERENCES menu_items, inventory_item_id INT REFERENCES inventory_items, quantity_required NUMERIC(10,4)) ON COMMIT DROP;
             CREATE TEMP TABLE reorder_requests (reorder_request_id INT PRIMARY KEY, inventory_item_id INT REFERENCES inventory_items, quantity_requested NUMERIC(10,2), request_date_time TIMESTAMP) ON COMMIT DROP;
-            INSERT INTO employees VALUES (1,'Test Manager','Manager'),(2,'Test Cashier','Cashier');
+            INSERT INTO employees VALUES (1,'Test Manager','Manager'),(2,'Test Cashier','Cashier'),(6,'Kiosk','Kiosk');
             INSERT INTO menu_items (menu_item_id, name, category, price) VALUES (1,'Milk Tea','Milk Tea',5.25),(2,'Boba','Topping',0.50),(3,'Green Tea','Tea',4.00);
             INSERT INTO inventory_items VALUES (1,'Milk',20,'gallons',10),(2,'Boba Pearls',9,'bags',10),(3,'Green Tea Leaves',30,'oz',10);
             INSERT INTO recipes VALUES (1,1,1,1),(2,2,2,0.5),(3,3,3,0.25);
-            INSERT INTO customer_orders VALUES (1,2,'2026-10-01 23:59:59',11.50),(2,2,'2026-10-02 08:00:00',4.00);
-            INSERT INTO order_items VALUES (1,1,1,2),(2,1,2,2),(3,2,3,1);
+            INSERT INTO customer_orders (order_id, employee_id, order_timestamp, total_price, kitchen_status)
+                VALUES (1,2,'2026-10-01 23:59:59',11.50,'ready'),(2,2,'2026-10-02 08:00:00',4.00,'ready');
+            INSERT INTO order_items (order_item_id, order_id, menu_item_id, quantity) VALUES (1,1,1,2),(2,1,2,2),(3,2,3,1);
             INSERT INTO reorder_requests VALUES (1,2,4,'2026-10-02 10:00:00');
         `);
         // Keep schedule test data connection-local, like the other fixture tables.

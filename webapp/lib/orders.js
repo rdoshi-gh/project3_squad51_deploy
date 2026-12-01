@@ -5,6 +5,7 @@ const SIZE_FACTORS = Object.freeze({ Small: 0.8, Regular: 1, Large: 1.25 });
 // Kiosk orders have no cashier, so they are recorded under the "Kiosk" employee record.
 const KIOSK_EMPLOYEE_ID = 6;
 const ICE_LEVELS = ['No', 'Light', 'Regular', 'Extra'];
+const TEMPERATURES = ['Cold', 'Hot'];
 
 function buildOrder(raw, menu) {
     if (!Array.isArray(raw) || !raw.length || raw.length > 100) throw new InputError('Add 1–100 items to the order.');
@@ -17,10 +18,12 @@ function buildOrder(raw, menu) {
         if (!item || String(item.category).toLowerCase() === 'topping') throw new InputError('Choose an available drink or food item.');
         if (item.is_active === false) throw new InputError(`${item.name} is no longer available. Remove it from this order and try again.`, 409);
         const quantity = number(line.quantity, 'Quantity', { min: 1, max: 99, integer: true });
-        const sweetness = number(line.sweetness ?? 100, 'Sweetness', { min: 0, max: 100, integer: true });
+        const sweetness = number(line.sweetness ?? 100, 'Sweetness', { min: 0, max: 150, integer: true });
         const size = line.size ?? 'Regular';
         if (!Object.hasOwn(SIZE_FACTORS, size)) throw new InputError('Choose a valid drink size.');
-        const ice = line.ice ?? 'Regular';
+        const temperature = line.temperature ?? 'Cold';
+        if (!TEMPERATURES.includes(temperature)) throw new InputError('Choose a valid drink temperature.');
+        const ice = temperature === 'Hot' ? 'No' : (line.ice ?? 'Regular');
         if (!ICE_LEVELS.includes(ice)) throw new InputError('Choose a valid ice level.');
         if (line.toppings !== undefined && !Array.isArray(line.toppings)) throw new InputError('Choose valid toppings.');
         const toppingIds = [...new Set((line.toppings || []).map(id))];
@@ -39,7 +42,7 @@ function buildOrder(raw, menu) {
         sold.set(Number(item.menu_item_id), (sold.get(Number(item.menu_item_id)) || 0) + quantity);
         for (const topping of toppings) sold.set(Number(topping.menu_item_id), (sold.get(Number(topping.menu_item_id)) || 0) + quantity);
         return {
-            menuItemId: Number(item.menu_item_id), name: item.name, quantity, sweetness, ice, size,
+            menuItemId: Number(item.menu_item_id), name: item.name, quantity, sweetness, temperature, ice, size,
             sizeFactor, toppings: toppingIds, eachCents
         };
     });
@@ -117,9 +120,9 @@ async function saveOrder(db, employeeId, raw, customerName = '', { customerId, r
         const drinkIds = new Set(order.lines.map(line => line.menuItemId));
         for (const line of order.lines) {
             await client.query(`INSERT INTO order_items
-                (order_item_id, order_id, menu_item_id, quantity, size, sweetness, ice, topping_ids, unit_price)
-                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`, [
-                itemId++, orderId, line.menuItemId, line.quantity, line.size, line.sweetness, line.ice,
+                (order_item_id, order_id, menu_item_id, quantity, size, sweetness, temperature, ice, topping_ids, unit_price)
+                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [
+                itemId++, orderId, line.menuItemId, line.quantity, line.size, line.sweetness, line.temperature, line.ice,
                 line.toppings, line.eachCents / 100
             ]);
         }

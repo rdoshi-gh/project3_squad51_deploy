@@ -61,8 +61,10 @@ test('PostgreSQL parity: read-only team data and isolated write workflows', { sk
         assert.equal((await request(`/api/manager/menu/${mid}/ingredients/${iid}`, 'DELETE')).status, 200);
         assert.equal((await request(`/api/manager/menu/${mid}`, 'DELETE')).status, 200);
         assert.equal((await request(`/api/manager/inventory/${iid}`, 'DELETE')).status, 200);
-        assert.equal((await request('/api/manager/menu/1', 'DELETE')).status, 409);
-        assert.equal((await fixture.db.query('SELECT * FROM recipes WHERE menu_item_id=1')).length, 1, 'recipe deletion rolls back when menu history prevents deleting the item');
+        const blocked = await request('/api/manager/menu/1/permanent', 'DELETE');
+        assert.equal(blocked.status, 422);
+        assert.match(blocked.data.error, /order history/);
+        assert.equal((await fixture.db.query('SELECT * FROM recipes WHERE menu_item_id=1')).length, 1, 'a drink with order history keeps its recipe');
     });
     await t.test('count, reorder level, and reorder request writes', async () => {
         assert.equal((await request('/api/manager/inventory/1/count', 'PATCH', { value: 18 })).status, 200);
@@ -83,5 +85,23 @@ test('PostgreSQL parity: read-only team data and isolated write workflows', { sk
         assert.equal((await request('/api/orders', 'POST', { lines }, manager)).status, 403);
         const [locks] = await fixture.db.query("SELECT COUNT(*) AS count FROM pg_locks WHERE pid = pg_backend_pid() AND locktype = 'advisory'");
         assert.equal(Number(locks.count), 0, 'the preview never holds the production ID-allocation lock');
+    });
+
+    await t.test('a hot kiosk order keeps 150% sweetness through stock updates and the kitchen ticket', async () => {
+        await fixture.db.query(`INSERT INTO inventory_items VALUES (4,'Cane Sugar',10,'oz',2);
+            INSERT INTO recipes VALUES (4,1,4,2);`);
+        const response = await request('/api/kiosk/orders', 'POST', { customerName: 'Test Guest', lines: [
+            { menuItemId: 1, quantity: 1, sweetness: 150, temperature: 'Hot', ice: 'Extra' }
+        ] });
+        assert.equal(response.status, 201, JSON.stringify(response.data));
+        assert.equal(response.data.total, 5.25);
+        const [item] = await fixture.db.query('SELECT sweetness, temperature, ice FROM order_items WHERE order_id = $1', [response.data.order_id]);
+        assert.deepEqual(item, { sweetness: 150, temperature: 'Hot', ice: 'No' });
+        const [sugar] = await fixture.db.query('SELECT quantity FROM inventory_items WHERE inventory_item_id = 4');
+        assert.equal(Number(sugar.quantity), 7);
+        const { data } = await request('/api/kitchen/orders');
+        const ticket = data.inProgress.find(order => order.order_id === response.data.order_id);
+        assert.equal(ticket.source, 'kiosk');
+        assert.deepEqual(ticket.items.map(({ sweetness, temperature, ice }) => ({ sweetness, temperature, ice })), [item]);
     });
 });
