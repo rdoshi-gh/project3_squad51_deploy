@@ -8,8 +8,8 @@ button:disabled { opacity: .5; cursor: default; }
 .primary, .primary:hover, button[aria-pressed=true], nav a[aria-current=page] { background: #080808; color: white; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #222; outline-offset: 3px; }
 .primary:focus-visible { outline-color: #666; }
-input, select { width: 100%; min-height: 44px; border: 1px solid #aaa; border-radius: 18px; background: #dedede; color: #161616; padding: 10px 14px; }
-input:disabled, select:disabled { color: #666; background: #ddd; }
+input, select { width: 100%; min-height: 44px; border: 1px solid #aaa; border-radius: 18px; background-color: #dedede; color: #161616; padding: 10px 14px; }
+input:disabled, select:disabled { color: #666; background-color: #ddd; }
 input[type=checkbox] { width: 20px; min-height: 20px; accent-color: #111; }
 label, .field-label { font-weight: 600; }
 h1, h2, h3, p { margin: 0; }
@@ -90,7 +90,7 @@ dialog form { display: flex; flex-direction: column; gap: 20px; }
 .menu-sort select { width: auto; max-width: 100%; }
 .kiosk-menu-tools { flex-wrap: wrap; }
 .kiosk-menu-tools .menu-sort { margin-top: 0; color: var(--k-muted); font-size: 13px; }
-.kiosk-menu-tools .menu-sort select { min-height: 40px; border-radius: 22px; background: white; color: var(--k-green); font-size: 13px; }
+.kiosk-menu-tools .menu-sort select { min-height: 40px; border-radius: 22px; background-color: white; color: var(--k-green); font-size: 13px; }
 .menu-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(150px,1fr)); gap: 16px; }
 .menu-item { min-height: 110px; border-radius: 20px; display: flex; flex-direction: column; align-items: start; text-align: left; padding: 20px; }
 .menu-item span { font-size: 14px; }
@@ -244,7 +244,7 @@ legend { font-weight: 600; padding: 0 8px; }
 .kiosk-dialog h2 { margin-bottom: 20px; color: #263b2d; font-size: 25px; letter-spacing: -.5px; }
 .kiosk-dialog .kiosk-form-stack { display: flex; flex-direction: column; gap: 17px; }
 .kiosk-dialog .field > label, .kiosk-dialog legend { color: #35483a; font-size: 13px; font-weight: 700; }
-.kiosk-dialog select, .kiosk-dialog input[type=number] { min-height: 45px; padding: 10px 13px; border: 1px solid #dfe6dd; border-radius: 8px; background: #fbfcfa; }
+.kiosk-dialog select, .kiosk-dialog input[type=number] { min-height: 45px; padding: 10px 13px; border: 1px solid #dfe6dd; border-radius: 8px; background-color: #fbfcfa; }
 .kiosk-dialog select:focus, .kiosk-dialog input[type=number]:focus { border-color: #8eae94; outline-color: #8eae94; }
 .kiosk-dialog fieldset { border: 1px solid #e2e9e0; border-radius: 11px; padding: 15px; }
 .kiosk-dialog .kiosk-topping-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
