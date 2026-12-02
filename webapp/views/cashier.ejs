@@ -7,12 +7,14 @@
         <div class="cashier-columns">
             <section class="panel menu-panel" aria-labelledby="menu-title">
                 <h2 id="menu-title">Menu</h2>
-                <label for="menu-search" class="sr-only">Search menu</label><input id="menu-search" type="search" placeholder="Search menu">
-                <label class="menu-sort" for="menu-sort">Sort by
-                    <select id="menu-sort">
-                        <%- include('partials/menu-sort-options') %>
-                    </select>
-                </label>
+                <div class="menu-tools">
+                    <label for="menu-search" class="sr-only">Search menu</label><input id="menu-search" type="search" placeholder="Search menu">
+                    <label class="menu-sort" for="menu-sort">Sort by
+                        <select id="menu-sort">
+                            <%- include('partials/menu-sort-options') %>
+                        </select>
+                    </label>
+                </div>
                 <nav id="categories" class="category-row" aria-label="Menu categories"></nav>
                 <div id="menu-grid" class="menu-grid" aria-live="polite"><p>Loading menu…</p></div>
             </section>

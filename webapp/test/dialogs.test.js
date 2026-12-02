@@ -30,7 +30,9 @@ async function beginOrder(ui) {
     ui.run('cashier'); await flush();
     ui.document.querySelector('.menu-item').click();
     assert.equal(ui.dialog.open, true);
-    assert.deepEqual([...ui.dialog.querySelectorAll('button')].map(control => control.textContent), ['Cancel', 'Add to Order']);
+    // The quantity − and + buttons are part of the form; the footer has one dismiss action.
+    assert.deepEqual([...ui.dialog.querySelectorAll('.dialog-footer button')].map(control => control.textContent), ['Cancel', 'Add to Order']);
+    assert.equal(ui.findButton('Close'), undefined);
     ui.findButton('Add to Order').click();
     assert.equal(ui.dialog.open, false);
     ui.document.getElementById('checkout').click();

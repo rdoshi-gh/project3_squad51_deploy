@@ -1,5 +1,5 @@
 (() => {
-    const { h, api, send, button, field, input, select, table, modal, confirm, announce, money } = POS;
+    const { h, api, send, button, table, modal, confirm, announce, money } = POS;
     const grid = document.getElementById('menu-grid'), error = document.getElementById('cashier-message');
     const dialog = document.getElementById('modal');
     let menu = [], order = [], undo = [], redo = [], category = 'All Items', committing = false;
@@ -7,7 +7,8 @@
     const find = id => menu.find(item => Number(item.menu_item_id) === Number(id));
     const cents = item => Math.round(Number(item.price) * 100);
     const SIZE_FACTORS = Object.freeze({ Small: 0.8, Regular: 1, Large: 1.25 });
-    const each = line => Math.round(Number(find(line.menuItemId).price) * SIZE_FACTORS[line.size || 'Regular'] * 100) + line.toppings.reduce((sum, id) => sum + cents(find(id)), 0);
+    const drinkCents = (item, size) => Math.round(Number(item.price) * SIZE_FACTORS[size || 'Regular'] * 100);
+    const each = line => drinkCents(find(line.menuItemId), line.size) + line.toppings.reduce((sum, id) => sum + cents(find(id)), 0);
     const total = () => order.reduce((sum, line) => sum + each(line) * line.quantity, 0);
     const options = line => {
         const details = [line.size || 'Regular', `${line.sweetness}% sweetness`, line.temperature];
@@ -15,6 +16,26 @@
         if (line.toppings.length) details.push(line.toppings.map(id => find(id).name).join(', '));
         return details.join(' · ');
     };
+    // One-tap options for touch screens. They are styled radio buttons, so arrow keys
+    // and screen readers still treat each group as a single choice.
+    let groups = 0;
+    function choices(legend, values, selected, content = value => value) {
+        const name = `option-${++groups}`;
+        return h('fieldset', { class: 'choice-group' }, h('legend', {}, legend), h('div', { class: 'choice-options' },
+            values.map(value => h('label', { class: 'choice' },
+                h('input', { type: 'radio', name, value: String(value), checked: String(value) === String(selected) }), content(value)))));
+    }
+    const picked = group => group.querySelector('input:checked').value;
+    // Large − and + buttons around a number. onChange receives the new value and the step (−1 or 1).
+    function stepper(value, label, onChange) {
+        const number = h('input', { type: 'number', value, min: 1, max: 99, step: 1, inputmode: 'numeric', required: true, 'aria-label': label });
+        const step = (delta, text) => h('button', { type: 'button', class: 'stepper-button', 'aria-label': `${text} ${label[0].toLowerCase()}${label.slice(1)}`,
+            onclick: () => { number.value = Math.min(99, Math.max(1, (Number(number.value) || 1) + delta)); sync(); onChange(Number(number.value), delta); } }, delta < 0 ? '−' : '+');
+        const minus = step(-1, 'Decrease'), plus = step(1, 'Increase');
+        const sync = () => { minus.disabled = Number(number.value) <= 1; plus.disabled = Number(number.value) >= 99; };
+        number.addEventListener('input', sync); sync();
+        return { number, control: h('div', { class: 'stepper' }, minus, number, plus) };
+    }
     function change(action) { undo.push(snapshot()); if (undo.length > 50) undo.shift(); redo = []; action(); drawOrder(); }
     function drawMenu() {
         const normalize = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -29,8 +50,18 @@
     }
     function drawOrder() {
         const lines = order.map((line, index) => {
-            const heading = h('div', { class: 'line-heading' }, h('strong', {}, `${line.quantity} × ${find(line.menuItemId).name}`), h('strong', {}, money(each(line) * line.quantity / 100)));
-            const actions = h('div', { class: 'table-actions' }, button('Edit', () => customize(find(line.menuItemId), index)), button('Remove', () => change(() => order.splice(index, 1))));
+            const name = find(line.menuItemId).name;
+            const heading = h('div', { class: 'line-heading' }, h('strong', {}, name), h('strong', {}, money(each(line) * line.quantity / 100)));
+            // Quantity changes go through change() so Undo works for them too. Redrawing replaces
+            // the buttons, so return focus to the same one (or its partner once it is disabled).
+            const { control: quantity } = stepper(line.quantity, `Quantity of ${name}`, (value, delta) => {
+                change(() => { order[index].quantity = value; });
+                const [minus, plus] = document.querySelectorAll('#order-lines .order-line')[index].querySelectorAll('.stepper-button');
+                const target = delta < 0 ? minus : plus;
+                (target.disabled ? (delta < 0 ? plus : minus) : target).focus();
+            });
+            quantity.querySelector('input').readOnly = true;
+            const actions = h('div', { class: 'table-actions' }, quantity, button('Edit', () => customize(find(line.menuItemId), index)), button('Remove', () => change(() => order.splice(index, 1))));
             return h('div', { class: 'order-line' }, heading, h('p', { class: 'note' }, options(line)), actions);
         });
         document.getElementById('order-lines').replaceChildren(...(lines.length ? lines : [h('p', { class: 'empty' }, 'Select a menu item to start an order.')]));
@@ -42,30 +73,37 @@
     }
     function customize(item, index) {
         const existing = index === undefined ? null : order[index];
-        const quantity = input(existing?.quantity || 1, 'number', { min: 1, max: 99, step: 1 });
-        const size = select(Object.keys(SIZE_FACTORS).map(value => ({ value, label: `${value}${value === 'Small' ? ' · 20% less' : value === 'Large' ? ' · 25% more' : ''}` })), existing?.size || 'Regular');
-        const sweetness = select([0, 25, 50, 75, 100, 125, 150].map(value => ({ value, label: `${value}%` })), existing?.sweetness ?? 100);
-        const temperature = select(['Cold', 'Hot'].map(value => ({ value, label: value })), existing?.temperature || 'Cold');
-        const ice = select(['No', 'Light', 'Regular', 'Extra'].map(value => ({ value, label: `${value} ice` })), existing?.temperature === 'Cold' ? existing.ice : 'Regular');
-        const iceField = field('Ice level', ice);
-        const updateIce = () => { iceField.hidden = ice.disabled = temperature.value === 'Hot'; };
+        const { number: quantity, control: quantityControl } = stepper(existing?.quantity || 1, 'Quantity', () => updatePrice());
+        // Each size shows its price so the cashier can answer "how much is a large?" at a glance.
+        const size = choices('Size', Object.keys(SIZE_FACTORS), existing?.size || 'Regular',
+            value => [h('span', {}, value), h('small', { translate: 'no' }, money(drinkCents(item, value) / 100))]);
+        const sweetness = choices('Sweetness', [0, 25, 50, 75, 100, 125, 150], existing?.sweetness ?? 100, value => h('span', { translate: 'no' }, `${value}%`));
+        const temperature = choices('Temperature', ['Cold', 'Hot'], existing?.temperature || 'Cold');
+        const ice = choices('Ice level', ['No', 'Light', 'Regular', 'Extra'], existing?.temperature === 'Cold' ? existing.ice : 'Regular', value => `${value} ice`);
+        // Hot drinks have no ice, so hide that choice and leave it out of the order.
+        const updateIce = () => { ice.hidden = ice.disabled = picked(temperature) === 'Hot'; };
         temperature.addEventListener('change', updateIce);
         updateIce();
         const toppingControls = menu.filter(topping => topping.category.toLowerCase() === 'topping').map(topping => ({ item: topping,
             control: h('input', { type: 'checkbox', value: topping.menu_item_id, checked: existing?.toppings.includes(Number(topping.menu_item_id)) || false }) }));
         const preview = h('strong'), form = h('form');
-        const draft = () => ({ menuItemId: Number(item.menu_item_id), quantity: Number(quantity.value), size: size.value, sweetness: Number(sweetness.value),
-            temperature: temperature.value, ice: temperature.value === 'Hot' ? 'No' : ice.value,
+        const draft = () => ({ menuItemId: Number(item.menu_item_id), quantity: Number(quantity.value), size: picked(size), sweetness: Number(picked(sweetness)),
+            temperature: picked(temperature), ice: picked(temperature) === 'Hot' ? 'No' : picked(ice),
             toppings: toppingControls.filter(row => row.control.checked).map(row => Number(row.item.menu_item_id)) });
         const updatePrice = () => { const line = draft(); preview.textContent = `Item Total: ${money(each(line) * (Number.isFinite(line.quantity) ? line.quantity : 0) / 100)}`; };
-        form.append(h('div', { class: 'form-row' }, field('Quantity', quantity), field('Drink size', size)),
-            field('Sweetness', sweetness), h('div', { class: 'form-row' }, field('Temperature', temperature), iceField));
-        if (toppingControls.length) form.append(h('fieldset', {}, h('legend', {}, 'Toppings'), h('div', { class: 'checkbox-list' }, toppingControls.map(({ item: topping, control }) => h('label', {}, control, `${topping.name} (+${money(topping.price)})`)))));
+        const toppings = toppingControls.length ? h('fieldset', {}, h('legend', {}, 'Toppings'), h('div', { class: 'checkbox-list' }, toppingControls.map(({ item: topping, control }) => h('label', {}, control, `${topping.name} (+${money(topping.price)})`)))) : null;
+        const quantityField = h('div', { class: 'field' }, h('span', { class: 'field-label', 'aria-hidden': 'true' }, 'Quantity'), quantityControl);
+        // Two columns keep every option, the price, and Add to Order on screen without scrolling.
+        form.classList.add('drink-options-form');
+        form.append(h('div', { class: 'drink-options' },
+            h('div', { class: 'drink-options-column' }, size, temperature, ice),
+            h('div', { class: 'drink-options-column' }, sweetness, quantityField, toppings)));
         const save = h('button', { type: 'submit', class: 'primary' }, existing ? 'Update Item' : 'Add to Order');
-        form.append(preview, h('div', { class: 'dialog-footer' }, button('Cancel', () => dialog.close()), save));
+        form.append(h('div', { class: 'drink-options-footer' }, preview, h('div', { class: 'dialog-footer' }, button('Cancel', () => dialog.close()), save)));
         form.addEventListener('input', updatePrice); updatePrice();
         form.addEventListener('submit', event => {
             event.preventDefault(); const line = draft();
+            if (!Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 99) { quantity.focus(); return; }
             change(() => {
                 if (existing) order[index] = line;
                 else {
