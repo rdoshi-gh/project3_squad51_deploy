@@ -83,7 +83,7 @@ button:disabled {
     padding: 16px;
     border: 1px solid #bbb;
     border-radius: 12px;
-    background: white;
+    background-color: white;
 }
 
 /* Kitchen main page */

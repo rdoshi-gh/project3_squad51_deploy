@@ -13,7 +13,8 @@ CREATE TABLE IF NOT EXISTS menu_items (
     menu_item_id  INTEGER       PRIMARY KEY,
     name          TEXT          NOT NULL,
     category      TEXT          NOT NULL,
-    price         NUMERIC(6,2)  NOT NULL
+    price         NUMERIC(6,2)  NOT NULL,
+    is_active     BOOLEAN       NOT NULL DEFAULT TRUE
 );
 
 CREATE TABLE IF NOT EXISTS inventory_items (
@@ -37,10 +38,12 @@ CREATE TABLE IF NOT EXISTS order_items (
     menu_item_id   INTEGER  NOT NULL REFERENCES menu_items(menu_item_id),
     quantity       INTEGER  NOT NULL,
     size           TEXT     NOT NULL DEFAULT 'Regular' CHECK (size IN ('Small', 'Regular', 'Large')),
-    sweetness       INTEGER  NOT NULL DEFAULT 100 CHECK (sweetness BETWEEN 0 AND 100),
+    sweetness       INTEGER  NOT NULL DEFAULT 100 CHECK (sweetness BETWEEN 0 AND 150),
     ice             TEXT     NOT NULL DEFAULT 'Regular' CHECK (ice IN ('No', 'Light', 'Regular', 'Extra')),
+    temperature     TEXT     NOT NULL DEFAULT 'Cold',
     topping_ids     INTEGER[] NOT NULL DEFAULT '{}',
-    unit_price      NUMERIC(8,2) NOT NULL DEFAULT 0
+    unit_price      NUMERIC(8,2) NOT NULL DEFAULT 0,
+    CONSTRAINT order_items_temperature_check CHECK (temperature = 'Cold' OR (temperature = 'Hot' AND ice = 'No'))
 );
 
 CREATE TABLE IF NOT EXISTS recipes (

@@ -30,9 +30,9 @@ async function readSchedule(db, week, manager) {
         TO_CHAR(s.shift_date, 'YYYY-MM-DD') AS shift_date, TO_CHAR(s.start_time, 'HH24:MI') AS start_time,
         TO_CHAR(s.end_time, 'HH24:MI') AS end_time, s.role, s.status, e.name
         FROM employee_shifts s JOIN employees e USING(employee_id)
-        WHERE s.week_start = $1 ${manager ? '' : "AND s.status = 'published'"}
+        WHERE s.week_start = $1 AND LOWER(BTRIM(e.name)) <> 'kiosk' ${manager ? '' : "AND s.status = 'published'"}
         ORDER BY s.shift_date, s.start_time, s.shift_id`, [week]);
-    const employees = manager ? await db.query('SELECT employee_id, name, role FROM employees ORDER BY name, employee_id') :
+    const employees = manager ? await db.query("SELECT employee_id, name, role FROM employees WHERE LOWER(BTRIM(name)) <> 'kiosk' ORDER BY name, employee_id") :
         [...new Map(shifts.map(s => [s.employee_id, { employee_id: s.employee_id, name: s.name, role: s.role }])).values()];
     return { week, employees, shifts };
 }
@@ -43,8 +43,8 @@ async function saveShift(db, body, shiftId) {
             const current = await client.query("SELECT shift_id FROM employee_shifts WHERE shift_id = $1 AND week_start = $2 AND status = 'draft'", [shiftId, values[1]]);
             if (!current.rows.length) throw new InputError('Draft shift not found. Refresh the schedule.', 404);
         }
-        const employee = await client.query('SELECT employee_id FROM employees WHERE employee_id = $1', [values[0]]);
-        if (!employee.rows.length) throw new InputError('Employee no longer exists.', 409);
+        const employee = await client.query("SELECT employee_id FROM employees WHERE employee_id = $1 AND LOWER(BTRIM(name)) <> 'kiosk'", [values[0]]);
+        if (!employee.rows.length) throw new InputError('Choose an employee eligible for scheduling.', 409);
         const overlap = await client.query(`SELECT shift_id FROM employee_shifts WHERE employee_id = $1 AND shift_date = $2
             AND status = 'draft' AND start_time < $4::time AND end_time > $3::time
             AND ($5::integer IS NULL OR shift_id <> $5)`, [values[0], values[2], values[3], values[4], shiftId || null]);
@@ -69,7 +69,8 @@ async function publishWeek(db, week) {
         await client.query("DELETE FROM employee_shifts WHERE week_start = $1 AND status = 'published'", [week]);
         await client.query(`INSERT INTO employee_shifts(employee_id, week_start, shift_date, start_time, end_time, role, status)
             SELECT employee_id, week_start, shift_date, start_time, end_time, role, 'published'
-            FROM employee_shifts WHERE week_start = $1 AND status = 'draft'`, [week]);
+            FROM employee_shifts WHERE week_start = $1 AND status = 'draft'
+                AND employee_id IN (SELECT employee_id FROM employees WHERE LOWER(BTRIM(name)) <> 'kiosk')`, [week]);
         return { ok: true };
     });
 }
@@ -80,7 +81,8 @@ async function copyWeek(db, week) {
         if (existing.rows.length) throw new InputError('Copy is available only when this week has no draft shifts.', 409);
         const result = await client.query(`INSERT INTO employee_shifts(employee_id, week_start, shift_date, start_time, end_time, role)
             SELECT employee_id, $1::date, shift_date + 7, start_time, end_time, role
-            FROM employee_shifts WHERE week_start = $1::date - 7 AND status = 'draft' RETURNING shift_id`, [week]);
+            FROM employee_shifts WHERE week_start = $1::date - 7 AND status = 'draft'
+                AND employee_id IN (SELECT employee_id FROM employees WHERE LOWER(BTRIM(name)) <> 'kiosk') RETURNING shift_id`, [week]);
         if (!result.rows.length) throw new InputError('There are no draft shifts in the previous week to copy.');
         return { ok: true, count: result.rows.length };
     });

@@ -1,14 +1,13 @@
 <%- include('partials/head', { title: 'Customer Kiosk', script: 'kiosk' }) %>
 <body class="kiosk-page" data-view="kiosk">
     <a class="kiosk-skip-link" href="#kiosk-menu">Skip to menu</a>
-    <header class="kiosk-topbar">
+    <header class="kiosk-topbar kiosk-ordering-header">
         <a class="kiosk-brand" href="/kiosk" aria-label="Popping Boba home">
             <span class="kiosk-brand-mark" aria-hidden="true">✿</span>
             <span translate="no"><strong>Popping</strong><small>BOBA & TEA</small></span>
         </a>
         <a href="/" class="portal-back">Back to Portal</a>
         <a href="/leaderboard" class="portal-back">Leaderboard</a>
-        <p class="kiosk-top-note">Freshly made. Made your way.</p>
         <%- include('partials/accessibility') %>
         <% if (customer) { %>
         <form class="kiosk-rewards" method="post" action="/kiosk/sign-out">
@@ -16,7 +15,7 @@
             <button type="submit" class="kiosk-rewards-signout">Sign out</button>
         </form>
         <% } %>
-        <span class="kiosk-order-badge" aria-label="Your order"><span aria-hidden="true">♡</span> Your order <strong id="kiosk-cart-count">0</strong></span>
+        <span id="kiosk-order-badge" class="kiosk-order-badge" aria-label="Your order" hidden><span aria-hidden="true">♡</span> Your order <strong id="kiosk-cart-count">0</strong></span>
     </header>
 
     <% if (signinError) { %><p class="kiosk-signin-error" role="alert"><%= signinError %></p><% } %>
@@ -147,7 +146,7 @@
             </div>
             <div id="kiosk-menu-grid" class="kiosk-menu-grid" aria-live="polite"><p class="kiosk-empty">Getting the good stuff ready…</p></div>
         </section>
-        <section class="kiosk-bottom-note"><p><strong data-i18n="menu.noteTitle">A little note from us</strong><br><span data-i18n="menu.noteBody">Every drink is made fresh. Customize sweetness, ice, size, and toppings to make it yours.</span></p></section>
+        <section class="kiosk-bottom-note"><p><strong data-i18n="menu.noteTitle">A little note from us</strong><br><span data-i18n="menu.noteBody">Every drink is made fresh. Choose your size, temperature, sweetness, ice, and toppings.</span></p></section>
     </main>
     <aside id="kiosk-cart-bar" class="kiosk-cart-bar" aria-label="Your order summary" hidden>
         <div class="kiosk-cart-summary"><span class="kiosk-cart-icon" aria-hidden="true">♡</span><div><strong id="kiosk-cart-label">Your order is waiting</strong><small id="kiosk-cart-hint">Add a drink to get started</small></div></div>

@@ -2,6 +2,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createUi, flush, response } = require('./helpers/ui');
 
+// Cashier drink options are radio buttons grouped under a legend.
+const group = (root, legend) => [...root.querySelectorAll('fieldset')].find(set => set.querySelector('legend')?.textContent === legend);
+const option = (root, legend, value) => group(root, legend).querySelector(`input[value="${value}"]`);
+
 for (const view of ['manager', 'cashier']) {
     test(`${view} confirms logout and replaces the workspace with the role picker`, async t => {
         const ui = await createUi({ view, fetch: async () => response({ ok: true, location: '/' }) });
@@ -75,9 +79,8 @@ test('cashier sizes change the price, stay on separate lines, and are sent at ch
     const total = () => ui.document.getElementById('order-total').textContent;
     function add(size, topping = false) {
         ui.document.querySelector('.menu-item').click();
-        const sizes = [...ui.dialog.querySelectorAll('select')].find(control => [...control.options].some(option => option.value === 'Large'));
-        assert.equal(sizes.value, 'Regular');
-        sizes.value = size;
+        assert.equal(option(ui.dialog, 'Size', 'Regular').checked, true);
+        option(ui.dialog, 'Size', size).click();
         if (topping) ui.dialog.querySelector('input[type="checkbox"]').checked = true;
         ui.dialog.querySelector('form').dispatchEvent(new ui.window.Event('submit', { cancelable: true }));
     }
@@ -92,7 +95,7 @@ test('cashier sizes change the price, stay on separate lines, and are sent at ch
 
     ui.document.getElementById('checkout').click();
     assert.match(ui.dialog.textContent, /Small · 100% sweetness/);
-    assert.match(ui.dialog.textContent, /Large · 100% sweetness · Regular ice · Tapioca Pearls/);
+    assert.match(ui.dialog.textContent, /Large · 100% sweetness · Cold · Regular ice · Tapioca Pearls/);
     ui.findButton('Complete Order').click();
     await flush();
     const sent = JSON.parse(ui.requests.find(request => request.url === '/api/orders').options.body);
@@ -101,6 +104,71 @@ test('cashier sizes change the price, stay on separate lines, and are sent at ch
     const { buildOrder } = require('../lib/orders');
     assert.equal(buildOrder(sent.lines, menu).totalCents, 1885);
 });
+
+for (const view of ['kiosk', 'cashier']) {
+    test(`${view} keeps hot and cold drinks separate and sends 150% sweetness at checkout`, async t => {
+        const kiosk = view === 'kiosk';
+        const menuUrl = kiosk ? '/api/kiosk/menu' : '/api/menu';
+        const orderUrl = kiosk ? '/api/kiosk/orders' : '/api/orders';
+        const ui = await createUi({ view, locals: { customer: null, googleEnabled: false, signinError: '' }, fetch: async url => {
+            if (url === menuUrl) return response([{ menu_item_id: 1, name: 'Milk Tea', category: 'Milk Tea', price: '5.00' }]);
+            if (url === orderUrl) return response({ order_id: 9, total: 10 }, 201);
+            if (url === '/api/kiosk/rewards') return response({ signedIn: false, rewards: [] });
+            return response({ error: 'Unavailable' }, 503);
+        } });
+        t.after(() => ui.dom.window.close());
+        ui.window.HTMLElement.prototype.scrollIntoView = () => {};
+        ui.run(view);
+        await flush();
+        const dialog = kiosk ? ui.document.getElementById('kiosk-dialog') : ui.dialog;
+        const submit = form => form.dispatchEvent(new ui.window.Event('submit', { cancelable: true }));
+        if (kiosk) {
+            ui.document.getElementById('kiosk-customer-name').value = 'Test';
+            submit(ui.document.getElementById('kiosk-name-form'));
+        }
+        const drink = ui.document.querySelector(kiosk ? '.kiosk-add-drink' : '.menu-item');
+        // The kiosk uses dropdowns; the cashier uses one-tap option buttons.
+        const field = label => [...dialog.querySelectorAll('label')].find(node => node.textContent === label).control;
+        const value = label => kiosk ? field(label).value : [...group(dialog, label).querySelectorAll('input')].find(input => input.checked).value;
+        const choose = (label, choice) => {
+            if (!kiosk) return option(dialog, label, choice).click();
+            field(label).value = choice;
+            field(label).dispatchEvent(new ui.window.Event('change', { bubbles: true }));
+        };
+        const iceHidden = () => kiosk ? field('Ice level').parentElement.hidden : group(dialog, 'Ice level').hidden;
+        for (const temperature of ['Cold', 'Hot']) {
+            drink.click();
+            assert.equal(value('Sweetness'), '100');
+            choose('Sweetness', '150');
+            choose('Ice level', temperature === 'Hot' ? 'Extra' : 'No');
+            assert.equal(value('Temperature'), 'Cold');
+            choose('Temperature', temperature);
+            if (kiosk) assert.equal(field('Ice level').disabled, temperature === 'Hot');
+            else assert.equal(group(dialog, 'Ice level').disabled, temperature === 'Hot');
+            assert.equal(iceHidden(), temperature === 'Hot');
+            submit(dialog.querySelector('form'));
+        }
+
+        if (kiosk) ui.document.getElementById('kiosk-review').click();
+        const editRoot = kiosk ? dialog : ui.document.getElementById('order-lines');
+        const hotLine = [...editRoot.querySelectorAll(kiosk ? '.kiosk-cart-line' : '.order-line')].find(node => node.textContent.includes('Hot'));
+        ui.findButton('Edit', hotLine).click();
+        assert.equal(value('Temperature'), 'Hot');
+        assert.equal(value('Sweetness'), '150');
+        assert.equal(iceHidden(), true);
+        submit(dialog.querySelector('form'));
+
+        ui.document.getElementById(kiosk ? 'kiosk-review' : 'checkout').click();
+        assert.match(dialog.textContent, /150% sweetness · Cold · No ice/);
+        assert.match(dialog.textContent, /150% sweetness · Hot/);
+        ui.findButton(kiosk ? 'Place order' : 'Complete Order', dialog).click();
+        await flush();
+        const sent = JSON.parse(ui.requests.find(request => request.url === orderUrl).options.body);
+        assert.deepEqual(sent.lines.map(({ temperature, sweetness, ice, quantity }) => [temperature, sweetness, ice, quantity]), [
+            ['Cold', 150, 'No', 1], ['Hot', 150, 'No', 1]
+        ]);
+    });
+}
 
 for (const [customer, points] of [['guest', {}], ['rewards member', { points: 15, pointsEarned: 5, pointsRedeemed: 0 }]]) {
     test(`kiosk returns to the welcome screen after a ${customer} closes the confirmation`, async t => {
@@ -135,3 +203,58 @@ for (const [customer, points] of [['guest', {}], ['rewards member', { points: 15
         assert.deepEqual(ui.navigation, [{ method: 'assign', url: '/kiosk' }]);
     });
 }
+
+test('cashier drink options use one-tap buttons, show size prices, and fit in two columns', async t => {
+    const menu = [{ menu_item_id: 1, name: 'Classic Milk Tea', category: 'Milk Tea', price: '5.00' }];
+    const ui = await createUi({ fetch: async () => response(menu) });
+    t.after(() => ui.dom.window.close());
+    ui.run('cashier');
+    await flush();
+    ui.document.querySelector('.menu-item').click();
+    assert.equal(ui.dialog.querySelectorAll('select').length, 0, 'no dropdowns in the drink options');
+    assert.equal(ui.dialog.querySelectorAll('.drink-options-column').length, 2);
+    assert.deepEqual([...group(ui.dialog, 'Size').querySelectorAll('.choice')].map(choice => choice.textContent), ['Small$4.00', 'Regular$5.00', 'Large$6.25']);
+    for (const legend of ['Size', 'Sweetness', 'Temperature', 'Ice level']) {
+        const inputs = [...group(ui.dialog, legend).querySelectorAll('input')];
+        assert.ok(inputs.every(input => input.type === 'radio' && input.name === inputs[0].name), `${legend} is one radio group`);
+        assert.equal(inputs.filter(input => input.checked).length, 1, `${legend} has one choice selected`);
+    }
+    const price = () => ui.dialog.querySelector('.drink-options-footer strong').textContent;
+    const minus = ui.findButton('−'), plus = ui.findButton('+');
+    assert.equal(minus.disabled, true, 'quantity cannot go below 1');
+    plus.click(); plus.click();
+    assert.equal(ui.dialog.querySelector('.stepper input').value, '3');
+    assert.equal(price(), 'Item Total: $15.00');
+    option(ui.dialog, 'Size', 'Large').click();
+    ui.dialog.querySelector('form').dispatchEvent(new ui.window.Event('input', { bubbles: true }));
+    assert.equal(price(), 'Item Total: $18.75');
+    minus.click();
+    assert.equal(price(), 'Item Total: $12.50');
+    ui.findButton('Add to Order').click();
+    assert.equal(ui.document.getElementById('order-total').textContent, '$12.50');
+});
+
+test('cashier order lines change quantity with large buttons, keep focus, and support undo', async t => {
+    const menu = [{ menu_item_id: 1, name: 'Classic Milk Tea', category: 'Milk Tea', price: '5.00' }];
+    const ui = await createUi({ fetch: async () => response(menu) });
+    t.after(() => ui.dom.window.close());
+    ui.run('cashier');
+    await flush();
+    ui.document.querySelector('.menu-item').click();
+    ui.findButton('Add to Order').click();
+    const lines = ui.document.getElementById('order-lines');
+    const total = () => ui.document.getElementById('order-total').textContent;
+    const button = label => lines.querySelector(`[aria-label="${label} quantity of Classic Milk Tea"]`);
+    assert.equal(button('Decrease').disabled, true);
+    button('Increase').click();
+    button('Increase').click();
+    assert.equal(lines.querySelector('.stepper input').value, '3');
+    assert.equal(total(), '$15.00');
+    assert.equal(ui.document.activeElement, button('Increase'), 'focus stays on the same button after redrawing');
+    button('Decrease').click();
+    button('Decrease').click();
+    assert.equal(total(), '$5.00');
+    assert.equal(ui.document.activeElement, button('Increase'), 'focus moves to + once − is disabled');
+    ui.document.getElementById('undo').click();
+    assert.equal(total(), '$10.00');
+});

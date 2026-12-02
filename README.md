@@ -97,6 +97,16 @@ are rejected; consecutive shifts are allowed. Hours do not deduct breaks.
 
 ## Database behavior and limits inherited from Project 2
 
+For an existing database without menu item status, apply
+`database/add_menu_item_status.sql` before using the current app. Managers can
+archive menu items without affecting order history. Checkout asks customers or
+cashiers to remove drinks or toppings that became unavailable after they opened
+the menu.
+
+Before deploying drink temperature and sweetness up to 150%, run
+`database/customizations.sql` against the app's database. It can be rerun and
+defaults existing orders and older checkout clients to Cold.
+
 The app uses `employees`, `customer_orders`, `order_items`, `menu_items`,
 `inventory_items`, `recipes`, and `reorder_requests` with the existing columns.
 ID allocation uses a transaction-scoped PostgreSQL advisory lock because the
@@ -151,11 +161,13 @@ and end after checkout, since the kiosk is shared.
 
 **Lifetime Points.** Run `database/add_lifetime_points.sql` after
 `database/add_customers.sql` before deploying this branch. This adds a separate
-earned-points counter without changing redeemable balances. Existing accounts
-start at zero because previous redemption totals were not stored. Each signed-in
+earned-points counter without changing redeemable balances. Then run
+`database/backfill_lifetime_points.sql` to raise lifetime totals to at least each
+customer's current redeemable balance while preserving higher lifetime totals.
+Earlier redeemed points cannot be reconstructed from the current balance. Each signed-in
 purchase adds its earned points to both counters inside the order transaction;
 redemptions reduce only the redeemable balance. Failed orders roll back both.
-The migration can be run again without resetting tracked Lifetime Points.
+Both migrations can be run again without lowering tracked Lifetime Points.
 
 **Leaderboard API.** Run `database/add_leaderboard_profiles.sql` after the
 Lifetime Points migration. `GET /api/kiosk/leaderboard` returns the Top 10

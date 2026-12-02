@@ -6,10 +6,10 @@ button, .button { min-height: 44px; padding: 11px 20px; border: 0; border-radius
 button:hover, .button:hover { background: #c6c6c6; }
 button:disabled { opacity: .5; cursor: default; }
 .primary, .primary:hover, button[aria-pressed=true], nav a[aria-current=page] { background: #080808; color: white; }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #222; outline-offset: 3px; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid #222; outline-offset: 3px; }
 .primary:focus-visible { outline-color: #666; }
-input, select { width: 100%; min-height: 44px; border: 1px solid #aaa; border-radius: 18px; background: #dedede; color: #161616; padding: 10px 14px; }
-input:disabled, select:disabled { color: #666; background: #ddd; }
+input, select { width: 100%; min-height: 44px; border: 1px solid #aaa; border-radius: 18px; background-color: #dedede; color: #161616; padding: 10px 14px; }
+input:disabled, select:disabled { color: #666; background-color: #ddd; }
 input[type=checkbox] { width: 20px; min-height: 20px; accent-color: #111; }
 label, .field-label { font-weight: 600; }
 h1, h2, h3, p { margin: 0; }
@@ -44,7 +44,7 @@ p + p { margin-top: 10px; }
 .toolbar .field { flex: 1 1 180px; }
 .toolbar > button { flex: 0 0 auto; }
 .toolbar input[type=search] { flex: 1 1 200px; width: auto; }
-.field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.field { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .field input, .field select { min-width: 0; }
 .form-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; }
 .count-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr auto; gap: 20px; align-items: end; }
@@ -90,7 +90,7 @@ dialog form { display: flex; flex-direction: column; gap: 20px; }
 .menu-sort select { width: auto; max-width: 100%; }
 .kiosk-menu-tools { flex-wrap: wrap; }
 .kiosk-menu-tools .menu-sort { margin-top: 0; color: var(--k-muted); font-size: 13px; }
-.kiosk-menu-tools .menu-sort select { min-height: 40px; border-radius: 22px; background: white; color: var(--k-green); font-size: 13px; }
+.kiosk-menu-tools .menu-sort select { min-height: 40px; border-radius: 22px; background-color: white; color: var(--k-green); font-size: 13px; }
 .menu-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(150px,1fr)); gap: 16px; }
 .menu-item { min-height: 110px; border-radius: 20px; display: flex; flex-direction: column; align-items: start; text-align: left; padding: 20px; }
 .menu-item span { font-size: 14px; }
@@ -102,6 +102,58 @@ dialog form { display: flex; flex-direction: column; gap: 20px; }
 .order-total { display: flex; justify-content: space-between; padding: 24px 0; font-size: 23px; }
 .checkbox-list { display: flex; flex-wrap: wrap; gap: 12px; }
 .checkbox-list label { display: flex; align-items: center; gap: 10px; font-weight: normal; padding: 10px 12px; background: #ddd; border-radius: 16px; }
+
+/* Cashier: search and sort share a row so drinks start higher on the screen. */
+.menu-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.menu-tools #menu-search { flex: 1 1 220px; width: auto; }
+.menu-tools .voice-input-wrap { flex: 1 1 220px; }
+.menu-tools .menu-sort { margin-top: 0; }
+.menu-panel .category-row { margin: 14px 0; }
+.order-line .table-actions { align-items: center; }
+
+/* Large − and + buttons for touch. The number can still be typed. */
+.stepper { display: inline-flex; align-items: center; gap: 8px; }
+.stepper input { width: 64px; min-height: 52px; padding: 6px; text-align: center; font-size: 20px; font-weight: 600; -moz-appearance: textfield; }
+.stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.stepper .stepper-button { width: 52px; min-height: 52px; padding: 0; border-radius: 50%; font-size: 26px; line-height: 1; }
+.order-line .stepper input { width: 48px; min-height: 44px; font-size: 17px; }
+.order-line .stepper .stepper-button { width: 44px; min-height: 44px; font-size: 22px; }
+
+/* Drink options window: one-tap choices sized for touch, in two columns. */
+dialog:has(.drink-options-form) { width: min(980px, calc(100vw - 32px)); padding-bottom: 0; }
+.drink-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 32px; align-items: start; }
+.drink-options-column { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.choice-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.choice-group[hidden] { display: none; }
+.choice-group legend, .drink-options fieldset legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
+.choice-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.choice { position: relative; flex: 1 1 0; min-width: 52px; min-height: 52px; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 6px 4px; border: 2px solid #aaa; border-radius: 14px; background: #dedede; text-align: center; cursor: pointer; }
+.choice input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.choice small { font-size: 13px; font-weight: normal; }
+.choice:has(input:checked) { border-color: #080808; background: #080808; color: #fff; }
+.choice:has(input:focus-visible) { outline: 3px solid #222; outline-offset: 3px; }
+.drink-options fieldset:not(.choice-group) { margin: 0; padding: 0; border: 0; }
+.drink-options .checkbox-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.drink-options .checkbox-list label { min-height: 52px; border: 2px solid transparent; }
+.drink-options .checkbox-list label:has(input:checked) { border-color: #080808; background: #fff; font-weight: 600; }
+.drink-options .checkbox-list input { width: 22px; min-height: 22px; flex: 0 0 auto; }
+/* The price and buttons stay visible even if the window has to scroll. */
+.drink-options-footer { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 -30px; padding: 16px 30px 24px; border-top: 1px solid var(--border); background: var(--panel); font-size: 19px; }
+.drink-options-footer .dialog-footer { margin-top: 0; }
+.drink-options-footer .dialog-footer button { min-width: 120px; min-height: 52px; }
+
+/* Landscape cashier screens: the page fits the screen and only the menu and
+   order list scroll, so the total and Review Order are always visible.
+   This is skipped while the schedule is open. */
+@media (min-width: 701px) and (min-height: 560px) {
+    .cashier-shell:not(:has(> #cashier-schedule:not([hidden]))) { height: 100vh; height: 100dvh; padding-top: 20px; padding-bottom: 20px; gap: 16px; }
+    .cashier-shell:not(:has(> #cashier-schedule:not([hidden]))) .cashier-columns { flex: 1; min-height: 0; align-items: stretch; }
+    .cashier-shell:not(:has(> #cashier-schedule:not([hidden]))) :is(.menu-panel, .order-panel) { position: static; display: flex; flex-direction: column; min-height: 0; }
+    .cashier-shell:not(:has(> #cashier-schedule:not([hidden]))) :is(#menu-grid, #order-lines) { flex: 1; min-height: 0; overflow-y: auto; padding: 4px; }
+    .cashier-shell:not(:has(> #cashier-schedule:not([hidden]))) #menu-grid { align-content: start; }
+    .cashier-shell:not(:has(> #cashier-schedule:not([hidden]))) .order-total { padding: 16px 0; }
+}
+@media (max-width: 760px) { .drink-options { grid-template-columns: 1fr; } }
 fieldset { border: 1px solid #b8b8b8; border-radius: 18px; padding: 16px; }
 legend { font-weight: 600; padding: 0 8px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
@@ -138,7 +190,7 @@ legend { font-weight: 600; padding: 0 8px; }
 
 .kiosk-page { --k-green: #285b43; --k-green-dark: #1d4633; --k-light-green: #e8f0e8; --k-ink: #26332b; --k-muted: #718076; --k-border: #e3e8e1; background: #f6f7f2; color: var(--k-ink); padding-bottom: 112px; }
 .kiosk-page button, .kiosk-page input, .kiosk-page a { font: inherit; }
-.kiosk-page button:focus-visible, .kiosk-page a:focus-visible, .kiosk-page input:focus-visible { outline: 3px solid #8eae94; outline-offset: 3px; }
+.kiosk-page button:focus-visible, .kiosk-page a:focus-visible, .kiosk-page input:focus-visible, .kiosk-page select:focus-visible { outline: 3px solid #8eae94; outline-offset: 3px; }
 .kiosk-search input:focus-visible { outline: 2px solid #8eae94; outline-offset: 0; }
 .kiosk-page [hidden] { display: none !important; }
 .kiosk-skip-link { position: absolute; z-index: 20; top: -60px; left: 12px; padding: 10px 14px; background: white; color: var(--k-ink); }
@@ -177,7 +229,8 @@ legend { font-weight: 600; padding: 0 8px; }
 .kiosk-brand strong, .kiosk-brand small { display: block; }
 .kiosk-brand strong { color: var(--k-ink); font-size: 21px; letter-spacing: -.5px; }
 .kiosk-brand small { margin-top: 1px; color: var(--k-muted); font-size: 10px; font-weight: 700; letter-spacing: 2px; }
-.kiosk-top-note { color: var(--k-muted); font-size: 13px; letter-spacing: .2px; }
+.kiosk-ordering-header { gap: 12px; }
+.kiosk-ordering-header .kiosk-rewards-points { max-width: 25ch; white-space: normal; overflow-wrap: anywhere; }
 .kiosk-order-badge { padding: 10px 16px; border: 1px solid #dce8dd; border-radius: 30px; background: #f0f5ef; color: var(--k-green); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .kiosk-order-badge strong { display: inline-grid; place-items: center; min-width: 23px; height: 23px; margin-left: 7px; border-radius: 50%; background: var(--k-green); color: white; font-size: 12px; }
 .kiosk-topbar .portal-back { min-height: 38px; padding: 7px 13px; border: 1px solid var(--k-border); border-radius: 22px; color: var(--k-muted); font-size: 13px; font-weight: 600; }
@@ -242,9 +295,8 @@ legend { font-weight: 600; padding: 0 8px; }
 .kiosk-dialog::backdrop { background: #17251c88; backdrop-filter: blur(3px); }
 .kiosk-dialog h2 { margin-bottom: 20px; color: #263b2d; font-size: 25px; letter-spacing: -.5px; }
 .kiosk-dialog .kiosk-form-stack { display: flex; flex-direction: column; gap: 17px; }
-.kiosk-dialog .kiosk-form-field { display: flex; flex-direction: column; gap: 8px; }
-.kiosk-dialog .kiosk-form-field > label, .kiosk-dialog legend { color: #35483a; font-size: 13px; font-weight: 700; }
-.kiosk-dialog select, .kiosk-dialog input[type=number] { min-height: 45px; padding: 10px 13px; border: 1px solid #dfe6dd; border-radius: 8px; background: #fbfcfa; }
+.kiosk-dialog .field > label, .kiosk-dialog legend { color: #35483a; font-size: 13px; font-weight: 700; }
+.kiosk-dialog select, .kiosk-dialog input[type=number] { min-height: 45px; padding: 10px 13px; border: 1px solid #dfe6dd; border-radius: 8px; background-color: #fbfcfa; }
 .kiosk-dialog select:focus, .kiosk-dialog input[type=number]:focus { border-color: #8eae94; outline-color: #8eae94; }
 .kiosk-dialog fieldset { border: 1px solid #e2e9e0; border-radius: 11px; padding: 15px; }
 .kiosk-dialog .kiosk-topping-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
@@ -285,7 +337,7 @@ legend { font-weight: 600; padding: 0 8px; }
     .kiosk-welcome-copy h1 { font-size: clamp(36px,9vw,46px); }
     .kiosk-topbar { gap: 10px; padding: 12px 15px; }
     .kiosk-topbar .portal-back { order: 3; }
-    .kiosk-top-note { display: none; }
+    .kiosk-ordering-header .portal-back { order: 0; }
     .kiosk-order-badge { margin-left: auto; }
     .kiosk-main { padding: 20px 15px 30px; }
     .kiosk-hero { grid-template-columns: 1fr; gap: 20px; min-height: 0; padding: 24px 22px; border-radius: 16px; }
@@ -335,10 +387,10 @@ legend { font-weight: 600; padding: 0 8px; }
 
 /* Rewards leaderboard uses the customer kiosk's colors and controls. */
 .leaderboard-page { padding-bottom: 32px; }
-.leaderboard-nav { display: flex; flex-wrap: wrap; gap: 10px; }
+.leaderboard-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-inline-end: auto; }
 .leaderboard-main { max-width: 1000px; }
-.leaderboard-intro { padding: 28px 0 32px; max-width: 700px; }
-.leaderboard-intro h1 { margin: 12px 0 18px; font-size: clamp(34px,5vw,52px); line-height: 1.1; letter-spacing: -1.3px; }
+.leaderboard-intro { padding: 12px 0 24px; max-width: 700px; }
+.leaderboard-intro h1 { margin: 10px 0 14px; font-size: clamp(34px,5vw,52px); line-height: 1.1; letter-spacing: -1.3px; }
 .leaderboard-intro h1 em { color: var(--k-green); font-style: normal; }
 .leaderboard-intro p { line-height: 1.65; }
 .leaderboard-explanation, .leaderboard-footnote { color: #526157; font-size: 14px; }
@@ -356,15 +408,20 @@ legend { font-weight: 600; padding: 0 8px; }
 .leaderboard-rank { width: 80px; color: var(--k-green); font-weight: 700; }
 .leaderboard-name { overflow-wrap: anywhere; }
 .leaderboard-points { font-weight: 700; font-variant-numeric: tabular-nums; }
-.leaderboard-you { background: var(--k-light-green); }
-.leaderboard-you-label { display: inline-block; margin-left: 10px; padding: 3px 9px; border: 1px solid currentColor; border-radius: 20px; color: var(--k-green); font-size: 12px; }
+.leaderboard-you > * { background: var(--k-light-green); }
+.leaderboard-you .leaderboard-rank { box-shadow: inset 3px 0 var(--k-green); }
+.leaderboard-you-label { display: inline-block; margin-left: 10px; padding: 3px 9px; border: 1px solid var(--k-green); border-radius: 20px; background: var(--k-green); color: white; font-size: 12px; }
 .leaderboard-footnote { margin: 18px 0 0; }
 .leaderboard-message { padding: 24px 0; line-height: 1.6; }
 .leaderboard-signin p { margin: 12px 0; line-height: 1.6; }
-.leaderboard-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px; }
-.leaderboard-metrics > div { display: flex; flex-direction: column; gap: 8px; }
-.leaderboard-metrics span { color: #526157; font-size: 14px; }
-.leaderboard-metrics strong { color: var(--k-green); font-size: 28px; overflow-wrap: anywhere; }
+.leaderboard-signin .kiosk-rewards-signin { width: fit-content; }
+.leaderboard-rank-summary { margin-bottom: 18px; padding: 12px 16px; border: 1px solid var(--k-border); border-radius: 10px; background: #f8faf7; }
+.leaderboard-metrics { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; }
+.leaderboard-metrics > div, .leaderboard-balance { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.leaderboard-metrics dt, .leaderboard-balance span { color: #526157; font-size: 14px; }
+.leaderboard-metrics dd, .leaderboard-balance strong { margin: 0; color: var(--k-green); font-weight: 700; overflow-wrap: anywhere; }
+.leaderboard-balance { width: fit-content; padding: 8px 12px; border: 1px solid var(--k-border); border-radius: 18px; }
+.leaderboard-rank-summary .leaderboard-footnote { margin-top: 8px; }
 .leaderboard-name-form { display: flex; flex-wrap: wrap; align-items: start; gap: 16px; margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--k-border); }
 .leaderboard-name-form .field { flex: 1 1 260px; }
 .leaderboard-name-form input { border: 1px solid var(--k-border); border-radius: 9px; background: #fbfcfa; }
@@ -372,12 +429,11 @@ legend { font-weight: 600; padding: 0 8px; }
 .leaderboard-name-form .leaderboard-footnote { margin-top: 0; }
 .leaderboard-signout { margin-top: 18px; }
 @media (max-width: 700px) {
-    .leaderboard-page .kiosk-topbar { flex-wrap: wrap; gap: 12px; padding: 14px 20px; }
     .leaderboard-nav { order: 3; width: 100%; }
-    .leaderboard-table th, .leaderboard-table td { padding: 16px 8px; }
+    .leaderboard-intro { padding-top: 4px; }
+    .leaderboard-table th, .leaderboard-table td { padding: 14px 8px; }
     .leaderboard-rank { width: auto; }
     .leaderboard-you-label { margin: 6px 0 0; }
-    .leaderboard-metrics { grid-template-columns: 1fr; gap: 16px; }
     .leaderboard-name-form button { width: 100%; }
 }
 
@@ -385,6 +441,7 @@ legend { font-weight: 600; padding: 0 8px; }
 .kiosk-rewards { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
 .kiosk-rewards-points { padding: 9px 14px; border: 1px solid #dce8dd; border-radius: 30px; background: #f0f5ef; color: var(--k-green); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .kiosk-rewards-signout { min-height: 38px; padding: 7px 13px; border: 1px solid var(--k-border); border-radius: 22px; background: white; color: var(--k-muted); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.kiosk-ordering-header .kiosk-rewards { max-width: 100%; }
 .kiosk-rewards-signout:hover { border-color: var(--k-green); background: var(--k-green); color: white; }
 .kiosk-rewards-signin { display: flex; align-items: center; justify-content: center; min-height: 52px; margin-top: 12px; padding: 12px 18px; border: 1px solid #747775; border-radius: 9px; background: #fff; color: #1f1f1f; font-weight: 700; text-decoration: none; }
 .kiosk-rewards-signin:hover { background: #f2f2f2; }

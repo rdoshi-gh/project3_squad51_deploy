@@ -84,7 +84,13 @@
 
     return '🥤';
 };
-    const optionsText = line => `${line.size || 'Regular'} · ${line.sweetness}% sweetness · ${line.ice === 'No' ? 'No ice' : `${line.ice} ice`}${line.toppings.length ? ` · ${line.toppings.map(id => findItem(id)?.name).filter(Boolean).join(', ')}` : ''}`;
+    const optionsText = line => {
+        const details = [line.size || 'Regular', `${line.sweetness}% sweetness`, line.temperature];
+        if (line.temperature === 'Cold') details.push(`${line.ice} ice`);
+        const toppings = line.toppings.map(id => findItem(id)?.name).filter(Boolean);
+        if (toppings.length) details.push(toppings.join(', '));
+        return details.join(' · ');
+    };
     function announce(text) { document.getElementById('kiosk-announcement').textContent = text; }
     function showDialog(title, content) {
         dialogBody.replaceChildren(make('h2', { id: 'kiosk-dialog-title' }, title), content);
@@ -128,8 +134,10 @@
         const existing = editIndex >= 0 ? cart[editIndex] : null;
         const quantity = make('input', { type: 'number', min: '1', max: '99', step: '1', required: '', value: existing?.quantity || 1, 'aria-label': 'Quantity' });
         const size = make('select', { 'aria-label': 'Drink size' }, Object.keys(SIZE_FACTORS).map(value => make('option', { value, selected: value === (existing?.size || 'Regular') }, `${value}${value === 'Small' ? ' · 20% less' : value === 'Large' ? ' · 25% more' : ''}`)));
-        const sweetness = make('select', { 'aria-label': 'Sweetness level' }, [0, 25, 50, 75, 100].map(value => make('option', { value, selected: String(value) === String(existing?.sweetness ?? 100) }, `${value}%`)));
-        const ice = make('select', { 'aria-label': 'Ice level' }, ['No', 'Light', 'Regular', 'Extra'].map(value => make('option', { value, selected: value === (existing?.ice || 'Regular') }, value === 'No' ? 'No ice' : `${value} ice`)));
+        const sweetness = make('select', { 'aria-label': 'Sweetness level' }, [0, 25, 50, 75, 100, 125, 150].map(value => make('option', { value, selected: value === (existing?.sweetness ?? 100) }, `${value}%`)));
+        const temperature = make('select', { 'aria-label': 'Temperature' }, ['Cold', 'Hot'].map(value => make('option', { value, selected: value === (existing?.temperature || 'Cold') }, value)));
+        const defaultIce = existing?.temperature === 'Cold' ? existing.ice : 'Regular';
+        const ice = make('select', { 'aria-label': 'Ice level' }, ['No', 'Light', 'Regular', 'Extra'].map(value => make('option', { value, selected: value === defaultIce }, `${value} ice`)));
         const toppingItems = menu.filter(isTopping);
         const toppingControls = toppingItems.map(topping => {
             const check = make('input', { type: 'checkbox', value: topping.menu_item_id, checked: existing?.toppings.includes(Number(topping.menu_item_id)) || false });
@@ -137,8 +145,20 @@
         });
         const price = make('strong', {}, '');
         const form = make('form', { class: 'kiosk-form-stack' });
-        const field = (label, control) => make('div', { class: 'kiosk-form-field' }, make('label', {}, label, control));
-        form.append(field('How many?', quantity), field('Drink size', size), field('Sweetness', sweetness), field('Ice level', ice));
+        const field = (id, label, control) => {
+            control.id = `kiosk-drink-${id}`;
+            return make('div', { class: 'field' }, make('label', { for: control.id }, label), control);
+        };
+        const iceField = field('ice', 'Ice level', ice);
+        const updateIce = () => { iceField.hidden = ice.disabled = temperature.value === 'Hot'; };
+        temperature.addEventListener('change', updateIce);
+        updateIce();
+        form.append(
+            field('quantity', 'How many?', quantity),
+            field('size', 'Drink size', size),
+            field('sweetness', 'Sweetness', sweetness),
+            make('div', { class: 'form-row' }, field('temperature', 'Temperature', temperature), iceField)
+        );
         if (toppingControls.length) form.append(make('fieldset', {}, make('legend', {}, 'Make it extra special'), make('div', { class: 'kiosk-topping-options' }, toppingControls.map(({ topping, check }) => make('label', {}, check, `${topping.name} (+${money(topping.price)})`)))));
         const preview = () => {
             const drinkTotal = Math.round(Number(item.price) * SIZE_FACTORS[size.value] * 100);
@@ -153,10 +173,12 @@
             event.preventDefault();
             const count = Number(quantity.value);
             if (!Number.isInteger(count) || count < 1 || count > 99) { quantity.focus(); return; }
-            const line = { menuItemId: Number(item.menu_item_id), quantity: count, size: size.value, sweetness: Number(sweetness.value), ice: ice.value, toppings: toppingControls.filter(row => row.check.checked).map(row => Number(row.topping.menu_item_id)) };
+            const line = { menuItemId: Number(item.menu_item_id), quantity: count, size: size.value, sweetness: Number(sweetness.value),
+                temperature: temperature.value, ice: temperature.value === 'Hot' ? 'No' : ice.value,
+                toppings: toppingControls.filter(row => row.check.checked).map(row => Number(row.topping.menu_item_id)) };
             if (existing) cart[editIndex] = line;
             else {
-                const match = cart.find(row => row.menuItemId === line.menuItemId && row.size === line.size && row.ice === line.ice && row.sweetness === line.sweetness && [...row.toppings].sort().join(',') === [...line.toppings].sort().join(',') && row.quantity + line.quantity <= 99);
+                const match = cart.find(row => row.menuItemId === line.menuItemId && row.size === line.size && row.temperature === line.temperature && row.ice === line.ice && row.sweetness === line.sweetness && [...row.toppings].sort().join(',') === [...line.toppings].sort().join(',') && row.quantity + line.quantity <= 99);
                 if (match) match.quantity += line.quantity; else cart.push(line);
             }
             dialog.close(); drawCartSummary(); announce(`${item.name} added to your order.`);
@@ -216,12 +238,12 @@
                 make('div', { class: 'kiosk-reward-options' }, options)));
         };
         const error = make('p', { class: 'kiosk-message', role: 'alert' });
-        const place = make('button', { type: 'button', class: 'kiosk-primary', onclick: () => placeOrder(error, place), disabled: busy }, 'Place order');
+        const place = make('button', { type: 'button', class: 'kiosk-primary', onclick: () => placeOrder(error, place, renderLines), disabled: busy }, 'Place order');
         const total = make('strong', {}, '');
         const content = make('div', { class: 'kiosk-form-stack' }, list, rewardsHost, error, subtotalRow, discountRow, make('div', { class: 'kiosk-grand-total' }, make('span', {}, 'Order total'), total), make('div', { class: 'kiosk-dialog-actions' }, button('Keep browsing', () => dialog.close()), place));
         renderLines(); showDialog('One last look', content);
     }
-    async function placeOrder(error, submit) {
+    async function placeOrder(error, submit, renderLines) {
         if (busy) return;
         busy = true; submit.disabled = true; drawCartSummary(); error.textContent = '';
         try {
@@ -235,15 +257,23 @@
             const pointsNote = rewarded ? `${redeemedNote}You earned ${pluralPoints(result.pointsEarned)} and now have ${result.points}.` : '';
             const confirmation = make('div', { class: 'kiosk-form-stack' }, make('p', {}, 'Thank you! Your order has been sent to our team.'), ...(rewarded ? [make('p', { class: 'kiosk-points-earned' }, pointsNote)] : []), make('div', { class: 'kiosk-grand-total' }, make('span', {}, `Order #${result.order_id}`), make('strong', {}, money(result.total))), make('div', { class: 'kiosk-dialog-actions' }, button('Start a new order', () => dialog.close(), true)));
             showDialog('You made a good choice!', confirmation); announce(`Order ${result.order_id} placed successfully. ${pointsNote}`);
-        } catch (err) { error.textContent = err.message; loadRewards(); }
-        finally { busy = false; drawCartSummary(); }
+        } catch (err) {
+            error.textContent = err.message;
+            await loadRewards();
+        } finally {
+            busy = false;
+            drawCartSummary();
+            if (submit.isConnected) renderLines();
+        }
     }
     document.getElementById('kiosk-name-form').addEventListener('submit', event => {
         event.preventDefault(); nameError.textContent = '';
         const value = nameInput.value.trim();
         if (!value || value.length > 40) { nameError.textContent = 'Please enter a name (up to 40 characters).'; nameInput.focus(); return; }
         customerName = value; document.getElementById('kiosk-name-greeting').textContent = customerName;
-        welcome.hidden = true; orderScreen.hidden = false; cartBar.hidden = false; drawCartSummary();
+        welcome.hidden = true;
+        orderScreen.hidden = cartBar.hidden = document.getElementById('kiosk-order-badge').hidden = false;
+        drawCartSummary();
         document.getElementById('kiosk-menu').scrollIntoView({ behavior: 'smooth' });
     });
     document.getElementById('kiosk-review').addEventListener('click', reviewCart);

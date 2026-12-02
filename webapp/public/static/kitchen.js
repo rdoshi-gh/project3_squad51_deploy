@@ -43,7 +43,8 @@ function drinkOptions(item) {
     };
     if (item.size) add(`${item.size} size`, item.size !== 'Regular');
     if (Number.isFinite(item.sweetness)) add(`${item.sweetness}% sweetness`, item.sweetness !== 100);
-    if (item.ice) add(`${item.ice} ice`, item.ice !== 'Regular');
+    if (item.temperature) add(item.temperature, item.temperature === 'Hot');
+    if (item.temperature !== 'Hot' && item.ice) add(`${item.ice} ice`, item.ice !== 'Regular');
     for (const topping of item.toppings || []) {
         const li = document.createElement('li');
         li.className = 'changed';
