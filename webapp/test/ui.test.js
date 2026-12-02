@@ -93,10 +93,9 @@ test('cashier sizes change the price, stay on separate lines, and are sent at ch
     assert.equal(ui.document.querySelectorAll('.order-line').length, 2, 'only matching sizes are combined');
     assert.equal(total(), '$18.85');
 
+    assert.match(ui.document.getElementById('order-lines').textContent, /Small · 100% sweetness/);
+    assert.match(ui.document.getElementById('order-lines').textContent, /Large · 100% sweetness · Cold · Regular ice · Tapioca Pearls/);
     ui.document.getElementById('checkout').click();
-    assert.match(ui.dialog.textContent, /Small · 100% sweetness/);
-    assert.match(ui.dialog.textContent, /Large · 100% sweetness · Cold · Regular ice · Tapioca Pearls/);
-    ui.findButton('Complete Order').click();
     await flush();
     const sent = JSON.parse(ui.requests.find(request => request.url === '/api/orders').options.body);
     assert.deepEqual(sent.lines.map(line => [line.size, line.quantity]), [['Small', 1], ['Large', 2]]);
@@ -158,10 +157,12 @@ for (const view of ['kiosk', 'cashier']) {
         assert.equal(iceHidden(), true);
         submit(dialog.querySelector('form'));
 
-        ui.document.getElementById(kiosk ? 'kiosk-review' : 'checkout').click();
-        assert.match(dialog.textContent, /150% sweetness · Cold · No ice/);
-        assert.match(dialog.textContent, /150% sweetness · Hot/);
-        ui.findButton(kiosk ? 'Place order' : 'Complete Order', dialog).click();
+        if (kiosk) ui.document.getElementById('kiosk-review').click();
+        const summary = kiosk ? dialog : ui.document.getElementById('order-lines');
+        assert.match(summary.textContent, /150% sweetness · Cold · No ice/);
+        assert.match(summary.textContent, /150% sweetness · Hot/);
+        if (kiosk) ui.findButton('Place order', dialog).click();
+        else ui.document.getElementById('checkout').click();
         await flush();
         const sent = JSON.parse(ui.requests.find(request => request.url === orderUrl).options.body);
         assert.deepEqual(sent.lines.map(({ temperature, sweetness, ice, quantity }) => [temperature, sweetness, ice, quantity]), [

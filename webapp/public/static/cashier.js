@@ -1,5 +1,5 @@
 (() => {
-    const { h, api, send, button, table, modal, confirm, announce, money } = POS;
+    const { h, api, send, button, modal, confirm, announce, money } = POS;
     const grid = document.getElementById('menu-grid'), error = document.getElementById('cashier-message');
     const dialog = document.getElementById('modal');
     let menu = [], order = [], undo = [], redo = [], category = 'All Items', committing = false;
@@ -115,23 +115,30 @@
         });
         modal(existing ? `Edit ${item.name}` : item.name, form, [], { showClose: false });
     }
-    function checkout() {
-        const summary = table(['Menu Item', 'Quantity', 'Amount'], order.map(line => [h('div', {}, h('strong', {}, find(line.menuItemId).name), h('p', { class: 'note' }, options(line))), line.quantity, money(each(line) * line.quantity / 100)]));
-        const checkoutError = h('p', { class: 'error', role: 'alert' });
-        const complete = button('Complete Order', async () => {
-            if (committing) return;
-            committing = true; complete.disabled = true; back.disabled = true; checkoutError.textContent = '';
-            try {
-                const result = await send('/api/orders', 'POST', { lines: order });
-                order = []; undo = []; redo = []; drawOrder();
-                modal('Order Complete', h('div', { class: 'stack' }, h('h3', {}, `Order #${result.order_id}`), h('p', {}, `Total: ${money(result.total)}`), h('p', {}, 'The order has been recorded and inventory updated.')),
-                    [button('Start New Order', () => dialog.close(), true)], { showClose: false });
-                announce(`Order ${result.order_id} completed.`);
-            } catch (err) { checkoutError.textContent = err.message; }
-            finally { committing = false; complete.disabled = false; back.disabled = false; }
-        }, true);
-        const back = button('Back to Order', () => dialog.close());
-        modal('Review Order', h('div', { class: 'stack' }, summary, h('div', { class: 'order-total' }, h('span', {}, 'Total'), h('strong', {}, money(total() / 100))), checkoutError), [back, complete], { showClose: false });
+    async function checkout() {
+        if (committing || !order.length) return;
+        const complete = document.getElementById('checkout');
+        const columns = document.querySelector('.cashier-columns');
+        const panel = document.querySelector('.order-panel');
+        committing = true;
+        complete.disabled = true;
+        columns.inert = true;
+        panel.setAttribute('aria-busy', 'true');
+        error.replaceChildren();
+        try {
+            const result = await send('/api/orders', 'POST', { lines: snapshot() });
+            order = []; undo = []; redo = []; drawOrder();
+            modal('Order Complete', h('div', { class: 'stack' }, h('h3', {}, `Order #${result.order_id}`), h('p', {}, `Total: ${money(result.total)}`), h('p', {}, 'The order has been recorded and inventory updated.')),
+                [button('Start New Order', () => dialog.close(), true)], { showClose: false });
+            announce(`Order ${result.order_id} completed.`);
+        } catch (err) {
+            error.textContent = err.message;
+        } finally {
+            committing = false;
+            columns.inert = false;
+            panel.removeAttribute('aria-busy');
+            drawOrder();
+        }
     }
     dialog.addEventListener('cancel', event => { if (committing) event.preventDefault(); });
     document.getElementById('menu-search').addEventListener('input', drawMenu);
