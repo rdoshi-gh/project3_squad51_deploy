@@ -109,12 +109,15 @@ dialog form { display: flex; flex-direction: column; gap: 20px; }
 .menu-tools .voice-input-wrap { flex: 1 1 220px; }
 .menu-tools .menu-sort { margin-top: 0; }
 .menu-panel .category-row { margin: 14px 0; }
+.order-line .table-actions { align-items: center; }
 
 /* Large − and + buttons for touch. The number can still be typed. */
 .stepper { display: inline-flex; align-items: center; gap: 8px; }
 .stepper input { width: 64px; min-height: 52px; padding: 6px; text-align: center; font-size: 20px; font-weight: 600; -moz-appearance: textfield; }
 .stepper input::-webkit-inner-spin-button, .stepper input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .stepper .stepper-button { width: 52px; min-height: 52px; padding: 0; border-radius: 50%; font-size: 26px; line-height: 1; }
+.order-line .stepper input { width: 48px; min-height: 44px; font-size: 17px; }
+.order-line .stepper .stepper-button { width: 44px; min-height: 44px; font-size: 22px; }
 
 /* Drink options window: one-tap choices sized for touch, in two columns. */
 dialog:has(.drink-options-form) { width: min(980px, calc(100vw - 32px)); padding-bottom: 0; }

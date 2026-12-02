@@ -50,8 +50,18 @@
     }
     function drawOrder() {
         const lines = order.map((line, index) => {
-            const heading = h('div', { class: 'line-heading' }, h('strong', {}, `${line.quantity} × ${find(line.menuItemId).name}`), h('strong', {}, money(each(line) * line.quantity / 100)));
-            const actions = h('div', { class: 'table-actions' }, button('Edit', () => customize(find(line.menuItemId), index)), button('Remove', () => change(() => order.splice(index, 1))));
+            const name = find(line.menuItemId).name;
+            const heading = h('div', { class: 'line-heading' }, h('strong', {}, name), h('strong', {}, money(each(line) * line.quantity / 100)));
+            // Quantity changes go through change() so Undo works for them too. Redrawing replaces
+            // the buttons, so return focus to the same one (or its partner once it is disabled).
+            const { control: quantity } = stepper(line.quantity, `Quantity of ${name}`, (value, delta) => {
+                change(() => { order[index].quantity = value; });
+                const [minus, plus] = document.querySelectorAll('#order-lines .order-line')[index].querySelectorAll('.stepper-button');
+                const target = delta < 0 ? minus : plus;
+                (target.disabled ? (delta < 0 ? plus : minus) : target).focus();
+            });
+            quantity.querySelector('input').readOnly = true;
+            const actions = h('div', { class: 'table-actions' }, quantity, button('Edit', () => customize(find(line.menuItemId), index)), button('Remove', () => change(() => order.splice(index, 1))));
             return h('div', { class: 'order-line' }, heading, h('p', { class: 'note' }, options(line)), actions);
         });
         document.getElementById('order-lines').replaceChildren(...(lines.length ? lines : [h('p', { class: 'empty' }, 'Select a menu item to start an order.')]));

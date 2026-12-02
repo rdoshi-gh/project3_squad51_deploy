@@ -234,3 +234,27 @@ test('cashier drink options use one-tap buttons, show size prices, and fit in tw
     assert.equal(ui.document.getElementById('order-total').textContent, '$12.50');
 });
 
+test('cashier order lines change quantity with large buttons, keep focus, and support undo', async t => {
+    const menu = [{ menu_item_id: 1, name: 'Classic Milk Tea', category: 'Milk Tea', price: '5.00' }];
+    const ui = await createUi({ fetch: async () => response(menu) });
+    t.after(() => ui.dom.window.close());
+    ui.run('cashier');
+    await flush();
+    ui.document.querySelector('.menu-item').click();
+    ui.findButton('Add to Order').click();
+    const lines = ui.document.getElementById('order-lines');
+    const total = () => ui.document.getElementById('order-total').textContent;
+    const button = label => lines.querySelector(`[aria-label="${label} quantity of Classic Milk Tea"]`);
+    assert.equal(button('Decrease').disabled, true);
+    button('Increase').click();
+    button('Increase').click();
+    assert.equal(lines.querySelector('.stepper input').value, '3');
+    assert.equal(total(), '$15.00');
+    assert.equal(ui.document.activeElement, button('Increase'), 'focus stays on the same button after redrawing');
+    button('Decrease').click();
+    button('Decrease').click();
+    assert.equal(total(), '$5.00');
+    assert.equal(ui.document.activeElement, button('Increase'), 'focus moves to + once − is disabled');
+    ui.document.getElementById('undo').click();
+    assert.equal(total(), '$10.00');
+});
