@@ -160,7 +160,7 @@ test('the kiosk checkout lets a signed-in customer pick a reward and sends it wi
         if (url === '/api/kiosk/orders') { orders.push(JSON.parse(options.body)); return json({ order_id: 9, total: 3, subtotal: 8, discount: 5, pointsRedeemed: 50, pointsEarned: 3, points: 13 }); }
         return { ok: false, json: async () => ({}) };
     };
-    w.eval(readFileSync(path.join(__dirname, '../public/static/kiosk.js'), 'utf8'));
+    for (const file of ['common', 'kiosk']) w.eval(readFileSync(path.join(__dirname, `../public/static/${file}.js`), 'utf8'));
     const until = async check => { for (let i = 0; i < 50 && !check(); i++) await new Promise(r => setTimeout(r, 5)); assert.ok(check()); };
     await until(() => d.querySelector('.kiosk-add-drink'));
     d.getElementById('kiosk-customer-name').value = 'Rev';

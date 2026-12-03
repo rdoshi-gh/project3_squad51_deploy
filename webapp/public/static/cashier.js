@@ -1,5 +1,5 @@
 (() => {
-    const { h, api, send, button, modal, confirm, announce, money } = POS;
+    const { h, api, send, button, choices, picked, hasTemperatureChoice, hasIceChoice, stepper, modal, confirm, announce, money } = POS;
     const grid = document.getElementById('menu-grid'), error = document.getElementById('cashier-message');
     const dialog = document.getElementById('modal');
     let menu = [], order = [], undo = [], redo = [], category = 'All Items', committing = false;
@@ -12,30 +12,10 @@
     const total = () => order.reduce((sum, line) => sum + each(line) * line.quantity, 0);
     const options = line => {
         const details = [line.size || 'Regular', `${line.sweetness}% sweetness`, line.temperature];
-        if (line.temperature === 'Cold') details.push(`${line.ice} ice`);
+        if (hasIceChoice(find(line.menuItemId), line.temperature)) details.push(`${line.ice} ice`);
         if (line.toppings.length) details.push(line.toppings.map(id => find(id).name).join(', '));
         return details.join(' · ');
     };
-    // One-tap options for touch screens. They are styled radio buttons, so arrow keys
-    // and screen readers still treat each group as a single choice.
-    let groups = 0;
-    function choices(legend, values, selected, content = value => value) {
-        const name = `option-${++groups}`;
-        return h('fieldset', { class: 'choice-group' }, h('legend', {}, legend), h('div', { class: 'choice-options' },
-            values.map(value => h('label', { class: 'choice' },
-                h('input', { type: 'radio', name, value: String(value), checked: String(value) === String(selected) }), content(value)))));
-    }
-    const picked = group => group.querySelector('input:checked').value;
-    // Large − and + buttons around a number. onChange receives the new value and the step (−1 or 1).
-    function stepper(value, label, onChange) {
-        const number = h('input', { type: 'number', value, min: 1, max: 99, step: 1, inputmode: 'numeric', required: true, 'aria-label': label });
-        const step = (delta, text) => h('button', { type: 'button', class: 'stepper-button', 'aria-label': `${text} ${label[0].toLowerCase()}${label.slice(1)}`,
-            onclick: () => { number.value = Math.min(99, Math.max(1, (Number(number.value) || 1) + delta)); sync(); onChange(Number(number.value), delta); } }, delta < 0 ? '−' : '+');
-        const minus = step(-1, 'Decrease'), plus = step(1, 'Increase');
-        const sync = () => { minus.disabled = Number(number.value) <= 1; plus.disabled = Number(number.value) >= 99; };
-        number.addEventListener('input', sync); sync();
-        return { number, control: h('div', { class: 'stepper' }, minus, number, plus) };
-    }
     function change(action) { undo.push(snapshot()); if (undo.length > 50) undo.shift(); redo = []; action(); drawOrder(); }
     function drawMenu() {
         const normalize = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -78,17 +58,17 @@
         const size = choices('Size', Object.keys(SIZE_FACTORS), existing?.size || 'Regular',
             value => [h('span', {}, value), h('small', { translate: 'no' }, money(drinkCents(item, value) / 100))]);
         const sweetness = choices('Sweetness', [0, 25, 50, 75, 100, 125, 150], existing?.sweetness ?? 100, value => h('span', { translate: 'no' }, `${value}%`));
-        const temperature = choices('Temperature', ['Cold', 'Hot'], existing?.temperature || 'Cold');
+        const temperature = hasTemperatureChoice(item) ? choices('Temperature', ['Cold', 'Hot'], existing?.temperature || 'Cold') : null;
+        const selectedTemperature = () => temperature ? picked(temperature) : 'Cold';
         const ice = choices('Ice level', ['No', 'Light', 'Regular', 'Extra'], existing?.temperature === 'Cold' ? existing.ice : 'Regular', value => `${value} ice`);
-        // Hot drinks have no ice, so hide that choice and leave it out of the order.
-        const updateIce = () => { ice.hidden = ice.disabled = picked(temperature) === 'Hot'; };
-        temperature.addEventListener('change', updateIce);
+        const updateIce = () => { ice.hidden = ice.disabled = !hasIceChoice(item, selectedTemperature()); };
+        temperature?.addEventListener('change', updateIce);
         updateIce();
         const toppingControls = menu.filter(topping => topping.category.toLowerCase() === 'topping').map(topping => ({ item: topping,
             control: h('input', { type: 'checkbox', value: topping.menu_item_id, checked: existing?.toppings.includes(Number(topping.menu_item_id)) || false }) }));
         const preview = h('strong'), form = h('form');
         const draft = () => ({ menuItemId: Number(item.menu_item_id), quantity: Number(quantity.value), size: picked(size), sweetness: Number(picked(sweetness)),
-            temperature: picked(temperature), ice: picked(temperature) === 'Hot' ? 'No' : picked(ice),
+            temperature: selectedTemperature(), ice: ice.disabled ? 'No' : picked(ice),
             toppings: toppingControls.filter(row => row.control.checked).map(row => Number(row.item.menu_item_id)) });
         const updatePrice = () => { const line = draft(); preview.textContent = `Item Total: ${money(each(line) * (Number.isFinite(line.quantity) ? line.quantity : 0) / 100)}`; };
         const toppings = toppingControls.length ? h('fieldset', {}, h('legend', {}, 'Toppings'), h('div', { class: 'checkbox-list' }, toppingControls.map(({ item: topping, control }) => h('label', {}, control, `${topping.name} (+${money(topping.price)})`)))) : null;

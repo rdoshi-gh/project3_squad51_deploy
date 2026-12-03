@@ -1,4 +1,5 @@
 (() => {
+    const { choices, picked, hasTemperatureChoice, hasIceChoice, stepper } = window.POS;
     async function refreshWeather() {
         const cards = document.querySelectorAll('.kiosk-weather');
         try {
@@ -36,6 +37,9 @@
     const welcome = document.getElementById('kiosk-welcome-screen');
     const orderScreen = document.getElementById('kiosk-order-screen');
     const cartBar = document.getElementById('kiosk-cart-bar');
+    const cartHint = document.getElementById('kiosk-cart-hint');
+    const cartIcon = cartBar.querySelector('.kiosk-cart-icon');
+    let cartFeedbackTimer, cartAnimation;
     const nameInput = document.getElementById('kiosk-customer-name');
     const nameError = document.getElementById('kiosk-name-error');
 
@@ -69,32 +73,47 @@
     const isTopping = item => String(item.category).toLowerCase() === 'topping';
     const drinks = () => menu.filter(item => !isTopping(item));
     const cents = item => Math.round(Number(item.price) * 100);
-    const drinkCents = line => Math.round(Number(findItem(line.menuItemId).price) * SIZE_FACTORS[line.size || 'Regular'] * 100);
-    const lineCents = line => drinkCents(line) + line.toppings.reduce((sum, id) => sum + cents(findItem(id)), 0);
+    const drinkCents = (item, size) => Math.round(Number(item.price) * SIZE_FACTORS[size || 'Regular'] * 100);
+    const lineCents = line => drinkCents(findItem(line.menuItemId), line.size) + line.toppings.reduce((sum, id) => sum + cents(findItem(id)), 0);
     const cartCents = () => cart.reduce((sum, line) => sum + lineCents(line) * line.quantity, 0);
-    const drinkArt = item => {
-    const category = String(item.category || '').toLowerCase();
-
-    if (category.includes('seasonal')) return '✨';
-    if (category.includes('hot')) return '☕';
-    if (category.includes('coffee')) return '☕';
-    if (category.includes('milk tea')) return '🧋';
-    if (category.includes('matcha')) return '🍵';
-    if (category.includes('fruit tea')) return '🍹';
-
-    return '🥤';
-};
+    function drinkArt(item) {
+        const placeholder = make('span', { class: 'kiosk-drink-placeholder' });
+        const art = make('div', { class: 'kiosk-drink-art', 'aria-hidden': 'true' }, placeholder);
+        const id = Number(item.menu_item_id);
+        // The seasonal drink can have different IDs depending on when it was added.
+        const photoFile = item.name.trim().toLowerCase() === 'christmas tea' ? 'christmas-tea'
+            : Number.isInteger(id) && id >= 1 && id <= 19 ? id : null;
+        if (photoFile !== null) {
+            const photo = make('img', { alt: '', loading: 'lazy', decoding: 'async',
+                onload: () => { photo.classList.add('is-loaded'); placeholder.hidden = true; },
+                onerror: () => photo.remove() });
+            photo.src = `/static/drinks/${photoFile}.webp`;
+            art.append(photo);
+        }
+        return art;
+    }
     const optionsText = line => {
         const details = [line.size || 'Regular', `${line.sweetness}% sweetness`, line.temperature];
-        if (line.temperature === 'Cold') details.push(`${line.ice} ice`);
+        if (hasIceChoice(findItem(line.menuItemId), line.temperature)) details.push(`${line.ice} ice`);
         const toppings = line.toppings.map(id => findItem(id)?.name).filter(Boolean);
         if (toppings.length) details.push(toppings.join(', '));
         return details.join(' · ');
     };
     function announce(text) { document.getElementById('kiosk-announcement').textContent = text; }
-    function showDialog(title, content) {
-        dialogBody.replaceChildren(make('h2', { id: 'kiosk-dialog-title' }, title), content);
+    function showDialog(title, content, { item, illustration } = {}) {
+        const heading = make('h2', { id: 'kiosk-dialog-title', tabindex: -1, autofocus: '' }, title);
+        let header = heading;
+        if (item) {
+            header = make('header', { class: 'kiosk-customize-heading' }, drinkArt(item),
+                make('div', {}, make('p', {}, item.category), heading), button('Cancel', () => dialog.close()));
+        } else if (illustration) {
+            header = make('header', { class: 'kiosk-confirmation-heading' }, illustration, heading);
+        }
+        dialog.classList.toggle('kiosk-customize-dialog', Boolean(item));
+        dialogBody.replaceChildren(header, content);
+        dialog.scrollTop = 0;
         if (!dialog.open) dialog.showModal();
+        heading.focus({ preventScroll: true });
     }
     function drawCategories() {
         const names = ['All drinks', ...new Set(drinks().map(item => item.category))];
@@ -116,75 +135,93 @@
         const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
         if (sort.startsWith('name-')) rows.sort((a, b) => byName(a, b) * (sort === 'name-desc' ? -1 : 1));
         else if (sort.startsWith('price-')) rows.sort((a, b) => (Number(a.price) - Number(b.price)) * (sort === 'price-desc' ? -1 : 1) || byName(a, b));
-        grid.replaceChildren(...(rows.length ? rows.map((item, index) => {
-            const art = make('div', { class: 'kiosk-drink-art', 'data-tone': String(index % 5), 'aria-hidden': 'true' }, drinkArt(item));
-            const add = make('button', { type: 'button', class: 'kiosk-add-drink', 'aria-label': `Customize ${item.name}, ${money(item.price)}`, onclick: () => customize(item) }, '+');
+        grid.replaceChildren(...(rows.length ? rows.map(item => {
+            const art = drinkArt(item);
+            const add = make('button', { type: 'button', class: 'kiosk-add-drink', 'aria-label': `Customize ${item.name}, ${money(item.price)}`, onclick: () => customize(item) }, 'Customize');
             return make('article', { class: 'kiosk-drink-card' }, art, make('p', {}, item.category), make('h3', {}, item.name), make('div', { class: 'kiosk-card-bottom' }, make('strong', { class: 'kiosk-price' }, money(item.price)), add));
         }) : [make('p', { class: 'kiosk-empty' }, 'No drinks match that search. Try another name or category.') ]));
     }
     function drawCartSummary() {
+        window.clearTimeout(cartFeedbackTimer);
+        cartBar.classList.remove('kiosk-cart-confirmed');
         const count = cart.reduce((sum, line) => sum + line.quantity, 0);
         document.getElementById('kiosk-cart-count').textContent = count;
         document.getElementById('kiosk-cart-total').textContent = money(cartCents() / 100);
         document.getElementById('kiosk-cart-label').textContent = count ? `${count} ${count === 1 ? 'drink' : 'drinks'} in your order` : 'Your order is waiting';
-        document.getElementById('kiosk-cart-hint').textContent = count ? 'Looking good. Ready when you are.' : 'Add a drink to get started';
+        cartHint.textContent = count ? 'Looking good. Ready when you are.' : 'Add a drink to get started';
         document.getElementById('kiosk-review').disabled = !count || busy;
+    }
+    function confirmAdd() {
+        cartBar.classList.add('kiosk-cart-confirmed');
+        cartHint.textContent = 'Added to order';
+        if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+            cartAnimation?.cancel();
+            cartAnimation = cartIcon.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.17)' }, { transform: 'scale(1)' }],
+                { duration: 300, easing: 'ease-out' });
+        }
+        cartFeedbackTimer = window.setTimeout(drawCartSummary, 1800);
     }
     function customize(item, editIndex = -1) {
         const existing = editIndex >= 0 ? cart[editIndex] : null;
-        const quantity = make('input', { type: 'number', min: '1', max: '99', step: '1', required: '', value: existing?.quantity || 1, 'aria-label': 'Quantity' });
-        const size = make('select', { 'aria-label': 'Drink size' }, Object.keys(SIZE_FACTORS).map(value => make('option', { value, selected: value === (existing?.size || 'Regular') }, `${value}${value === 'Small' ? ' · 20% less' : value === 'Large' ? ' · 25% more' : ''}`)));
-        const sweetness = make('select', { 'aria-label': 'Sweetness level' }, [0, 25, 50, 75, 100, 125, 150].map(value => make('option', { value, selected: value === (existing?.sweetness ?? 100) }, `${value}%`)));
-        const temperature = make('select', { 'aria-label': 'Temperature' }, ['Cold', 'Hot'].map(value => make('option', { value, selected: value === (existing?.temperature || 'Cold') }, value)));
-        const defaultIce = existing?.temperature === 'Cold' ? existing.ice : 'Regular';
-        const ice = make('select', { 'aria-label': 'Ice level' }, ['No', 'Light', 'Regular', 'Extra'].map(value => make('option', { value, selected: value === defaultIce }, `${value} ice`)));
-        const toppingItems = menu.filter(isTopping);
-        const toppingControls = toppingItems.map(topping => {
+        const { number: quantity, control: quantityControl } = stepper(existing?.quantity || 1, 'Quantity', () => preview());
+        const size = choices('Drink size', Object.keys(SIZE_FACTORS), existing?.size || 'Regular', value => [
+            make('span', {}, value), make('small', { translate: 'no' }, money(drinkCents(item, value) / 100))
+        ]);
+        const sweetness = choices('Sweetness', [0, 25, 50, 75, 100, 125, 150], existing?.sweetness ?? 100, value => make('span', { translate: 'no' }, `${value}%`));
+        sweetness.classList.add('kiosk-sweetness');
+        const temperature = hasTemperatureChoice(item) ? choices('Temperature', ['Cold', 'Hot'], existing?.temperature || 'Cold') : null;
+        temperature?.classList.add('kiosk-temperature');
+        const selectedTemperature = () => temperature ? picked(temperature) : 'Cold';
+        const ice = choices('Ice level', ['No', 'Light', 'Regular', 'Extra'], existing?.temperature === 'Cold' ? existing.ice : 'Regular', value => `${value} ice`);
+        const updateIce = () => { ice.hidden = ice.disabled = !hasIceChoice(item, selectedTemperature()); };
+        temperature?.addEventListener('change', updateIce);
+        updateIce();
+        const toppingControls = menu.filter(isTopping).map(topping => {
             const check = make('input', { type: 'checkbox', value: topping.menu_item_id, checked: existing?.toppings.includes(Number(topping.menu_item_id)) || false });
             return { topping, check };
         });
-        const price = make('strong', {}, '');
-        const form = make('form', { class: 'kiosk-form-stack' });
-        const field = (id, label, control) => {
-            control.id = `kiosk-drink-${id}`;
-            return make('div', { class: 'field' }, make('label', { for: control.id }, label), control);
-        };
-        const iceField = field('ice', 'Ice level', ice);
-        const updateIce = () => { iceField.hidden = ice.disabled = temperature.value === 'Hot'; };
-        temperature.addEventListener('change', updateIce);
-        updateIce();
-        form.append(
-            field('quantity', 'How many?', quantity),
-            field('size', 'Drink size', size),
-            field('sweetness', 'Sweetness', sweetness),
-            make('div', { class: 'form-row' }, field('temperature', 'Temperature', temperature), iceField)
-        );
-        if (toppingControls.length) form.append(make('fieldset', {}, make('legend', {}, 'Make it extra special'), make('div', { class: 'kiosk-topping-options' }, toppingControls.map(({ topping, check }) => make('label', {}, check, `${topping.name} (+${money(topping.price)})`)))));
+        const price = make('strong', { class: 'kiosk-add-price', translate: 'no' });
+        const announcedPrice = make('span', { translate: 'no' });
+        const form = make('form', { class: 'kiosk-customize-form' });
+        const quantityField = make('div', { class: 'kiosk-item-quantity' }, make('span', { class: 'field-label', 'aria-hidden': 'true' }, 'Quantity'), quantityControl);
+        const toppings = toppingControls.length ? make('fieldset', { class: 'kiosk-customize-toppings' }, make('legend', {}, 'Optional toppings'),
+            make('div', { class: 'kiosk-topping-options' }, toppingControls.map(({ topping, check }) => make('label', {}, check,
+                make('span', {}, make('span', {}, topping.name), make('small', { translate: 'no' }, `+${money(topping.price)}`)))))) : null;
+        form.append(make('div', { class: 'kiosk-customize-options' },
+            make('div', { class: 'kiosk-customize-grid' }, size, temperature, sweetness, ice), toppings));
         const preview = () => {
-            const drinkTotal = Math.round(Number(item.price) * SIZE_FACTORS[size.value] * 100);
+            const drinkTotal = drinkCents(item, picked(size));
             const toppingTotal = toppingControls.filter(row => row.check.checked).reduce((sum, row) => sum + cents(row.topping), 0);
-            price.textContent = `Item subtotal: ${money((drinkTotal + toppingTotal) * Math.max(1, Number(quantity.value) || 1) / 100)}`;
+            const amount = money((drinkTotal + toppingTotal) * Math.max(1, Number(quantity.value) || 1) / 100);
+            if (price.textContent !== amount) {
+                price.textContent = amount;
+                announcedPrice.textContent = amount;
+            }
         };
-        form.append(price);
-        const actions = make('div', { class: 'kiosk-dialog-actions' }, button('Cancel', () => dialog.close()), make('button', { type: 'submit', class: 'kiosk-primary' }, existing ? 'Save changes' : 'Add to order'));
-        form.append(actions);
+        const subtotalStatus = make('div', { class: 'sr-only', role: 'status', 'aria-atomic': 'true' },
+            make('span', {}, 'Item subtotal'), ' ', announcedPrice);
+        const submit = make('button', { type: 'submit', class: 'kiosk-primary' },
+            make('span', {}, existing ? 'Save changes' : 'Add to order'), price);
+        form.append(make('div', { class: 'kiosk-customize-footer' }, quantityField, subtotalStatus, submit));
         form.addEventListener('input', preview);
         form.addEventListener('submit', event => {
             event.preventDefault();
             const count = Number(quantity.value);
             if (!Number.isInteger(count) || count < 1 || count > 99) { quantity.focus(); return; }
-            const line = { menuItemId: Number(item.menu_item_id), quantity: count, size: size.value, sweetness: Number(sweetness.value),
-                temperature: temperature.value, ice: temperature.value === 'Hot' ? 'No' : ice.value,
+            const line = { menuItemId: Number(item.menu_item_id), quantity: count, size: picked(size), sweetness: Number(picked(sweetness)),
+                temperature: selectedTemperature(), ice: ice.disabled ? 'No' : picked(ice),
                 toppings: toppingControls.filter(row => row.check.checked).map(row => Number(row.topping.menu_item_id)) };
             if (existing) cart[editIndex] = line;
             else {
                 const match = cart.find(row => row.menuItemId === line.menuItemId && row.size === line.size && row.temperature === line.temperature && row.ice === line.ice && row.sweetness === line.sweetness && [...row.toppings].sort().join(',') === [...line.toppings].sort().join(',') && row.quantity + line.quantity <= 99);
                 if (match) match.quantity += line.quantity; else cart.push(line);
             }
-            dialog.close(); drawCartSummary(); announce(`${item.name} added to your order.`);
+            dialog.close(); drawCartSummary();
+            if (!existing) confirmAdd();
+            announce(existing ? `${item.name} updated in your order.` : `${item.name} added to your order.`);
         });
         preview();
-        showDialog(existing ? `Customize ${item.name}` : `Make it yours: ${item.name}`, form);
+        showDialog(item.name, form, { item });
     }
     function reviewCart() {
         const list = make('div', { class: 'kiosk-review-lines' });
@@ -255,8 +292,21 @@
             orderComplete = true;
             const redeemedNote = result.pointsRedeemed ? `You redeemed ${pluralPoints(result.pointsRedeemed)} for ${money(result.discount)} off. ` : '';
             const pointsNote = rewarded ? `${redeemedNote}You earned ${pluralPoints(result.pointsEarned)} and now have ${result.points}.` : '';
-            const confirmation = make('div', { class: 'kiosk-form-stack' }, make('p', {}, 'Thank you! Your order has been sent to our team.'), ...(rewarded ? [make('p', { class: 'kiosk-points-earned' }, pointsNote)] : []), make('div', { class: 'kiosk-grand-total' }, make('span', {}, `Order #${result.order_id}`), make('strong', {}, money(result.total))), make('div', { class: 'kiosk-dialog-actions' }, button('Start a new order', () => dialog.close(), true)));
-            showDialog('You made a good choice!', confirmation); announce(`Order ${result.order_id} placed successfully. ${pointsNote}`);
+            const confirmation = make('div', { class: 'kiosk-form-stack kiosk-order-confirmation' },
+                make('p', {}, 'Thank you! Your order has been sent to our team.'),
+                make('div', { class: 'kiosk-grand-total' }, make('span', {}, `Order #${result.order_id}`),
+                    make('strong', {}, money(result.total))),
+                rewarded ? make('p', { class: 'kiosk-points-earned' }, pointsNote) : null,
+                make('div', { class: 'kiosk-dialog-actions' }, button('Start a new order', () => dialog.close(), true)));
+            const illustration = make('div', { class: 'kiosk-celebration', 'aria-hidden': 'true' },
+                make('div', { class: 'kiosk-celebration-drink' },
+                    make('span', { class: 'kiosk-celebration-cup' }),
+                    make('span', { class: 'kiosk-celebration-seal' }),
+                    make('span', { class: 'kiosk-celebration-straw' }),
+                    make('div', { class: 'kiosk-celebration-splash' },
+                        Array.from({ length: 3 }, () => make('span')))));
+            showDialog('Order placed', confirmation, { illustration });
+            announce(`Order ${result.order_id} placed successfully. ${pointsNote}`);
         } catch (err) {
             error.textContent = err.message;
             await loadRewards();

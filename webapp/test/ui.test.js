@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createUi, flush, response } = require('./helpers/ui');
 
-// Cashier drink options are radio buttons grouped under a legend.
+// Drink options are radio buttons grouped under a legend.
 const group = (root, legend) => [...root.querySelectorAll('fieldset')].find(set => set.querySelector('legend')?.textContent === legend);
 const option = (root, legend, value) => group(root, legend).querySelector(`input[value="${value}"]`);
 
@@ -126,15 +126,9 @@ for (const view of ['kiosk', 'cashier']) {
             submit(ui.document.getElementById('kiosk-name-form'));
         }
         const drink = ui.document.querySelector(kiosk ? '.kiosk-add-drink' : '.menu-item');
-        // The kiosk uses dropdowns; the cashier uses one-tap option buttons.
-        const field = label => [...dialog.querySelectorAll('label')].find(node => node.textContent === label).control;
-        const value = label => kiosk ? field(label).value : [...group(dialog, label).querySelectorAll('input')].find(input => input.checked).value;
-        const choose = (label, choice) => {
-            if (!kiosk) return option(dialog, label, choice).click();
-            field(label).value = choice;
-            field(label).dispatchEvent(new ui.window.Event('change', { bubbles: true }));
-        };
-        const iceHidden = () => kiosk ? field('Ice level').parentElement.hidden : group(dialog, 'Ice level').hidden;
+        const value = label => group(dialog, label).querySelector('input:checked').value;
+        const choose = (label, choice) => option(dialog, label, choice).click();
+        const ice = () => group(dialog, 'Ice level');
         for (const temperature of ['Cold', 'Hot']) {
             drink.click();
             assert.equal(value('Sweetness'), '100');
@@ -142,9 +136,8 @@ for (const view of ['kiosk', 'cashier']) {
             choose('Ice level', temperature === 'Hot' ? 'Extra' : 'No');
             assert.equal(value('Temperature'), 'Cold');
             choose('Temperature', temperature);
-            if (kiosk) assert.equal(field('Ice level').disabled, temperature === 'Hot');
-            else assert.equal(group(dialog, 'Ice level').disabled, temperature === 'Hot');
-            assert.equal(iceHidden(), temperature === 'Hot');
+            assert.equal(ice().disabled, temperature === 'Hot');
+            assert.equal(ice().hidden, temperature === 'Hot');
             submit(dialog.querySelector('form'));
         }
 
@@ -154,7 +147,7 @@ for (const view of ['kiosk', 'cashier']) {
         ui.findButton('Edit', hotLine).click();
         assert.equal(value('Temperature'), 'Hot');
         assert.equal(value('Sweetness'), '150');
-        assert.equal(iceHidden(), true);
+        assert.equal(ice().hidden, true);
         submit(dialog.querySelector('form'));
 
         if (kiosk) ui.document.getElementById('kiosk-review').click();
@@ -171,12 +164,115 @@ for (const view of ['kiosk', 'cashier']) {
     });
 }
 
+test('kiosk shows a cup icon for new drinks and failed images, and confirms an added drink', async t => {
+    const menu = [
+        { menu_item_id: 15, name: 'Renamed Smoothie', category: 'Smoothie', price: '5.00' },
+        { menu_item_id: 50, name: 'New Drink', category: 'Fruit Tea', price: '4.00' },
+        { menu_item_id: 20, name: 'Tapioca Pearls', category: 'Topping', price: '0.75' }
+    ];
+    const ui = await createUi({ view: 'kiosk', locals: { customer: null, googleEnabled: false, signinError: '' },
+        fetch: async url => url === '/api/kiosk/menu' ? response(menu) : response({}, 503) });
+    t.after(() => ui.dom.window.close());
+    ui.window.HTMLElement.prototype.scrollIntoView = () => {};
+    let animationCount = 0;
+    ui.document.querySelector('.kiosk-cart-icon').animate = () => { animationCount++; return { cancel() {} }; };
+    ui.run('kiosk');
+    await flush();
+
+    const [withPhoto, newDrink] = ui.document.querySelectorAll('.kiosk-drink-art');
+    assert.equal(newDrink.querySelector('img'), null);
+    assert.equal(newDrink.querySelector('.kiosk-drink-placeholder').hidden, false);
+    const photo = withPhoto.querySelector('img');
+    assert.equal(photo.getAttribute('src'), '/static/drinks/15.webp');
+    photo.dispatchEvent(new ui.window.Event('error'));
+    assert.equal(withPhoto.querySelector('img'), null);
+    assert.equal(withPhoto.querySelector('.kiosk-drink-placeholder').hidden, false);
+    ui.document.getElementById('kiosk-sort').dispatchEvent(new ui.window.Event('change'));
+    const loadedPhoto = ui.document.querySelector('.kiosk-drink-art img');
+    loadedPhoto.dispatchEvent(new ui.window.Event('load'));
+    assert.equal(loadedPhoto.previousElementSibling.hidden, true);
+
+    ui.document.getElementById('kiosk-customer-name').value = 'Test';
+    ui.document.getElementById('kiosk-name-form').dispatchEvent(new ui.window.Event('submit', { cancelable: true }));
+    const dialog = ui.document.getElementById('kiosk-dialog');
+    const drink = ui.document.querySelector('.kiosk-add-drink');
+    const orderHint = ui.document.getElementById('kiosk-cart-hint');
+    drink.click();
+    assert.equal(ui.document.activeElement, dialog.querySelector('h2'));
+    assert.equal(dialog.querySelectorAll('select').length, 0);
+    assert.deepEqual([...group(dialog, 'Drink size').querySelectorAll('.choice small')].map(price => price.textContent), ['$4.00', '$5.00', '$6.25']);
+    option(dialog, 'Drink size', 'Large').click();
+    const quantity = dialog.querySelector('.kiosk-customize-footer .stepper');
+    assert.equal(quantity.querySelector('[aria-label="Decrease quantity"]').disabled, true);
+    ui.findButton('+', quantity).click();
+    assert.equal(quantity.querySelector('input').value, '2');
+    dialog.querySelector('input[type="checkbox"]').click();
+    const subtotal = dialog.querySelector('.kiosk-customize-footer [role="status"]');
+    assert.equal(subtotal.getAttribute('aria-atomic'), 'true');
+    assert.equal(subtotal.textContent, 'Item subtotal $14.00');
+    assert.equal(dialog.querySelector('button[type="submit"] .kiosk-add-price').textContent, '$14.00');
+    dialog.querySelector('button[type="submit"]').click();
+    assert.equal(orderHint.textContent, 'Added to order');
+    assert.equal(ui.document.getElementById('kiosk-cart-count').textContent, '2');
+    assert.equal(animationCount, 1);
+
+    ui.window.matchMedia = () => ({ matches: true });
+    drink.click();
+    dialog.querySelector('button[type="submit"]').click();
+    assert.equal(orderHint.textContent, 'Added to order');
+    assert.equal(ui.document.getElementById('kiosk-cart-count').textContent, '3');
+    assert.equal(animationCount, 1, 'reduced motion keeps the text confirmation and skips the pulse');
+});
+
+for (const view of ['kiosk', 'cashier']) {
+    test(`${view} hides temperature and ice choices for blended smoothies`, async t => {
+        const kiosk = view === 'kiosk';
+        const menu = [{ menu_item_id: 15, name: 'Mango Smoothie', category: 'Smoothie', price: '6.50' }];
+        const menuUrl = kiosk ? '/api/kiosk/menu' : '/api/menu';
+        const orderUrl = kiosk ? '/api/kiosk/orders' : '/api/orders';
+        const ui = await createUi({ view, locals: { customer: null, googleEnabled: false, signinError: '' }, fetch: async url => {
+            if (url === menuUrl) return response(menu);
+            if (url === orderUrl) return response({ order_id: 9, total: 6.50 }, 201);
+            return response({}, 503);
+        } });
+        t.after(() => ui.dom.window.close());
+        ui.window.HTMLElement.prototype.scrollIntoView = () => {};
+        ui.run(view);
+        await flush();
+        if (kiosk) {
+            ui.document.getElementById('kiosk-customer-name').value = 'Test';
+            ui.document.getElementById('kiosk-name-form').dispatchEvent(new ui.window.Event('submit', { cancelable: true }));
+        }
+        const dialog = kiosk ? ui.document.getElementById('kiosk-dialog') : ui.dialog;
+        ui.document.querySelector(kiosk ? '.kiosk-add-drink' : '.menu-item').click();
+        assert.equal(group(dialog, 'Temperature'), undefined);
+        const ice = group(dialog, 'Ice level');
+        assert.equal(ice.hidden, true);
+        assert.equal(ice.disabled, true);
+        if (kiosk) dialog.querySelector('button[type="submit"]').click();
+        else ui.findButton('Add to Order', dialog).click();
+        if (kiosk) ui.document.getElementById('kiosk-review').click();
+        const summary = kiosk ? dialog.querySelector('.kiosk-cart-line') : ui.document.querySelector('.order-line');
+        assert.doesNotMatch(summary.textContent, /ice/i);
+        if (kiosk) ui.findButton('Place order', dialog).click();
+        else ui.document.getElementById('checkout').click();
+        await flush();
+        const sent = JSON.parse(ui.requests.find(request => request.url === orderUrl).options.body);
+        assert.equal(sent.lines[0].temperature, 'Cold');
+        assert.equal(sent.lines[0].ice, 'No');
+    });
+}
+
 for (const [customer, points] of [['guest', {}], ['rewards member', { points: 15, pointsEarned: 5, pointsRedeemed: 0 }]]) {
     test(`kiosk returns to the welcome screen after a ${customer} closes the confirmation`, async t => {
+        let attempts = 0;
         const ui = await createUi({ view: 'kiosk', locals: { customer: null, googleEnabled: false, signinError: '' }, fetch: async url => {
             if (url === '/api/kiosk/menu') return response([{ menu_item_id: 1, name: 'Classic Milk Tea', category: 'Milk Tea', price: '5.00' }]);
             if (url === '/api/kiosk/rewards') return response({ signedIn: false, points: null, rewards: [] });
-            if (url === '/api/kiosk/orders') return response({ order_id: 9, total: 5, ...points }, 201);
+            if (url === '/api/kiosk/orders') {
+                if (++attempts === 1 && customer === 'guest') return response({ error: 'Please try again.' }, 503);
+                return response({ order_id: 9, total: 5, ...points }, 201);
+            }
             return response({ error: 'Unavailable' }, 503);
         } });
         t.after(() => ui.dom.window.close());
@@ -196,6 +292,15 @@ for (const [customer, points] of [['guest', {}], ['rewards member', { points: 15
         ui.document.getElementById('kiosk-review').click();
         ui.findButton('Place order', dialog).click();
         await flush();
+        if (customer === 'guest') {
+            assert.match(dialog.querySelector('[role="alert"]').textContent, /Please try again/);
+            assert.equal(dialog.querySelector('.kiosk-celebration'), null);
+            ui.findButton('Place order', dialog).click();
+            await flush();
+        }
+        assert.equal(dialog.querySelector('h2').textContent, 'Order placed');
+        assert.match(dialog.textContent, /Order #9/);
+        assert.equal(dialog.querySelector('.kiosk-celebration').getAttribute('aria-hidden'), 'true');
         assert.ok(ui.findButton('Start a new order', dialog));
         assert.deepEqual(ui.navigation, [], 'the confirmation stays open until it is closed');
         // Escape and the Start a new order button both close the dialog.

@@ -53,6 +53,26 @@ window.POS = (() => {
         if (value !== undefined) control.value = String(value);
         return control;
     }
+    // Styled native radios keep one-tap controls usable by keyboard and screen reader.
+    let groups = 0;
+    function choices(legend, values, selected, content = value => value) {
+        const name = `option-${++groups}`;
+        return h('fieldset', { class: 'choice-group' }, h('legend', {}, legend), h('div', { class: 'choice-options' },
+            values.map(value => h('label', { class: 'choice' },
+                h('input', { type: 'radio', name, value: String(value), checked: String(value) === String(selected) }), content(value)))));
+    }
+    const picked = group => group.querySelector('input:checked').value;
+    const hasTemperatureChoice = item => item.category.trim().toLowerCase() !== 'smoothie';
+    const hasIceChoice = (item, temperature) => temperature === 'Cold' && hasTemperatureChoice(item);
+    function stepper(value, label, onChange) {
+        const number = h('input', { type: 'number', value, min: 1, max: 99, step: 1, inputmode: 'numeric', required: true, 'aria-label': label });
+        const step = (delta, text) => h('button', { type: 'button', class: 'stepper-button', 'aria-label': `${text} ${label[0].toLowerCase()}${label.slice(1)}`,
+            onclick: () => { number.value = Math.min(99, Math.max(1, (Number(number.value) || 1) + delta)); sync(); onChange(Number(number.value), delta); } }, delta < 0 ? '−' : '+');
+        const minus = step(-1, 'Decrease'), plus = step(1, 'Increase');
+        const sync = () => { minus.disabled = Number(number.value) <= 1; plus.disabled = Number(number.value) >= 99; };
+        number.addEventListener('input', sync); sync();
+        return { number, control: h('div', { class: 'stepper' }, minus, number, plus) };
+    }
     const panel = (title, ...children) => h('section', { class: 'panel' }, title ? h('h2', {}, title) : null, ...children);
     function table(columns, rows, empty = 'No records found.', { sortable = false } = {}) {
         const body = h('tbody');
@@ -146,5 +166,5 @@ window.POS = (() => {
         const result = await send('/api/logout', 'POST');
         location.replace(result.location || '/');
     }, 'Log Out'));
-    return { h, api, send, button, field, input, select, panel, table, metrics, chart, rewardProgress, modal, confirm, announce, money, numeric, dateTime, presetDates };
+    return { h, api, send, button, field, input, select, choices, picked, hasTemperatureChoice, hasIceChoice, stepper, panel, table, metrics, chart, rewardProgress, modal, confirm, announce, money, numeric, dateTime, presetDates };
 })();

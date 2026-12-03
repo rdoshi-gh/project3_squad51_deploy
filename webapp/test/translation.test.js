@@ -355,7 +355,7 @@ async function kiosk(t, { fail = false, saved = 'en', defer = false, translation
         return { ok: true, json: async () => ({ translations: texts.map(text => shouldFail ? null
             : text === 'New Guava Tea' ? 'Té de guayaba nuevo' : `ES ${text}`) }) };
     };
-    for (const file of ['accessibility', 'translation', 'kiosk']) w.eval(readFileSync(path.join(__dirname, `../public/static/${file}.js`), 'utf8'));
+    for (const file of ['common', 'accessibility', 'translation', 'kiosk']) w.eval(readFileSync(path.join(__dirname, `../public/static/${file}.js`), 'utf8'));
     const language = value => {
         d.getElementById('accessibility-language').value = value;
         d.getElementById('accessibility-language').dispatchEvent(new w.Event('change', { bubbles: true }));
@@ -377,11 +377,10 @@ test('Spanish translates new database menu names, attributes, and dynamic dialog
     ui.submitName();
     assert.equal(ui.d.getElementById('kiosk-name-greeting').textContent, 'Private Name');
     ui.d.querySelector('.kiosk-add-drink').click();
-    await waitFor(() => ui.d.getElementById('kiosk-dialog-title').textContent.startsWith('ES '));
-    assert.equal(ui.d.querySelector('#kiosk-dialog select').getAttribute('aria-label'), 'Tamaño de la bebida');
+    await waitFor(() => ui.d.getElementById('kiosk-dialog-title').textContent === 'Té de guayaba nuevo');
+    assert.equal(ui.d.querySelector('#kiosk-dialog legend').textContent, 'Tamaño de la bebida');
     assert.ok(ui.d.getElementById('kiosk-dialog').textContent.includes('Dulzor'));
-    const select = ui.d.querySelector('#kiosk-dialog select');
-    select.value = 'Small';
+    ui.d.querySelector('#kiosk-dialog input[value="Small"]').click();
     ui.d.querySelector('#kiosk-dialog form').dispatchEvent(new ui.w.Event('submit', { cancelable: true }));
     ui.language('en');
     assert.equal(ui.d.querySelector('.kiosk-drink-card h3').textContent, 'New Guava Tea');
