@@ -18,7 +18,7 @@ async function waitFor(check) {
     assert.fail('Timed out waiting for accessibility page state');
 }
 
-async function openPage(t, view, { hash = '', language = 'es', role = 'manager', kitchen } = {}) {
+async function openPage(t, view, { hash = '', language = 'es', role = 'manager', controlScale = 1.5, kitchen } = {}) {
     const html = await ejs.renderFile(path.join(__dirname, `../views/${view}.ejs`), { ...locals, view: role });
     const dom = new JSDOM(html, { url: `http://localhost/${view}${hash}`, runScripts: 'outside-only', pretendToBeVisual: true });
     const w = dom.window, d = w.document, batches = [], requests = [], observers = [];
@@ -29,7 +29,7 @@ async function openPage(t, view, { hash = '', language = 'es', role = 'manager',
     w.HTMLElement.prototype.scrollIntoView = () => {};
     w.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
     w.HTMLDialogElement.prototype.close = function () { this.open = false; };
-    w.localStorage.setItem('pos-accessibility-settings', JSON.stringify({ language, textScale: 1.5, controlScale: 1.5, highContrast: true, readableSpacing: true }));
+    w.localStorage.setItem('pos-accessibility-settings', JSON.stringify({ language, textScale: 1.5, controlScale, highContrast: true, readableSpacing: true }));
     let completed = false;
     w.fetch = async (url, options = {}) => {
         requests.push({ url, options });
@@ -104,6 +104,31 @@ for (const [view, options] of [['index', {}], ['login', { role: 'cashier' }], ['
         }
     });
 }
+
+test('button size shows the current scale and disables unavailable adjustments', async t => {
+    const { d } = await openPage(t, 'kiosk', { language: 'en', controlScale: 1 });
+    const smaller = d.getElementById('accessibility-controls-smaller');
+    const larger = d.getElementById('accessibility-controls-larger');
+    const reset = d.getElementById('accessibility-controls-reset');
+    const value = d.getElementById('accessibility-controls-value');
+    d.getElementById('accessibility-toggle').click();
+    assert.equal(value.textContent, '100%');
+    assert.equal(smaller.disabled, true);
+    assert.equal(reset.disabled, true);
+    larger.click();
+    assert.equal(value.textContent, '110%');
+    assert.equal(smaller.disabled, false);
+    smaller.focus();
+    smaller.click();
+    assert.equal(value.textContent, '100%');
+    assert.equal(d.activeElement, larger);
+    for (let i = 0; i < 5; i++) larger.click();
+    assert.equal(value.textContent, '150%');
+    assert.equal(larger.disabled, true);
+    reset.click();
+    assert.equal(value.textContent, '100%');
+    assert.equal(d.body.style.getPropertyValue('--accessibility-control-scale'), '1');
+});
 
 test('manager order details and employee CRUD dialogs preserve names, form values, and page navigation', async t => {
     const ui = await openPage(t, 'manager', { hash: '#orders' });

@@ -5,10 +5,16 @@
     if (!toggle || !panel) return;
 
     const status = document.getElementById('accessibility-status');
+    const controlsSmaller = document.getElementById('accessibility-controls-smaller');
+    const controlsLarger = document.getElementById('accessibility-controls-larger');
+    const controlsReset = document.getElementById('accessibility-controls-reset');
+    const controlsValue = document.getElementById('accessibility-controls-value');
+    const defaultControlScale = 1;
+    const maxControlScale = 1.5;
     const settings = { textScale: 1, controlScale: 1, highContrast: false, readableSpacing: false, language: 'en' };
     const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
     const textControls = 'button, input, select, textarea, [role="button"], .button, .portal-button, .portal-back, nav a';
-    const roundControls = '.kiosk-add-drink, .kiosk-quantity-button, .accessibility-close';
+    const roundControls = '.kiosk-quantity-button, .accessibility-close';
 
     function collectElements(root) {
         const elements = [];
@@ -103,6 +109,14 @@
         page.classList.toggle('accessibility-readable-spacing', settings.readableSpacing);
         document.getElementById('accessibility-high-contrast').checked = settings.highContrast;
         document.getElementById('accessibility-readable-spacing').checked = settings.readableSpacing;
+        const focused = document.activeElement;
+        controlsSmaller.disabled = controlsReset.disabled = settings.controlScale <= defaultControlScale;
+        controlsLarger.disabled = settings.controlScale >= maxControlScale;
+        if ((focused === controlsSmaller || focused === controlsLarger || focused === controlsReset) && focused.disabled) {
+            (controlsLarger.disabled ? controlsSmaller : controlsLarger).focus();
+        }
+        const percentage = `${Math.round(settings.controlScale * 100)}%`;
+        if (controlsValue.textContent !== percentage) controlsValue.textContent = percentage;
         status.textContent = message;
 
         try {
@@ -114,7 +128,7 @@
         const saved = JSON.parse(localStorage.getItem('pos-accessibility-settings') || '{}');
         Object.assign(settings, saved);
         settings.textScale = clamp(Number(settings.textScale) || 1, 0.9, 1.5);
-        settings.controlScale = clamp(Number(settings.controlScale) || 1, 1, 1.5);
+        settings.controlScale = clamp(Number(settings.controlScale) || defaultControlScale, defaultControlScale, maxControlScale);
         settings.language = settings.language === 'es' ? 'es' : 'en';
     } catch { /* Start with accessible defaults if storage is unavailable. */ }
 
@@ -171,18 +185,18 @@
         applySettings('Text size reset. Other accessibility settings were not changed.');
     });
 
-    document.getElementById('accessibility-controls-smaller').addEventListener('click', () => {
-        settings.controlScale = clamp(Math.round((settings.controlScale - 0.1) * 10) / 10, 1, 1.5);
+    controlsSmaller.addEventListener('click', () => {
+        settings.controlScale = clamp(Math.round((settings.controlScale - 0.1) * 10) / 10, defaultControlScale, maxControlScale);
         applySettings('Button size decreased.');
     });
 
-    document.getElementById('accessibility-controls-larger').addEventListener('click', () => {
-        settings.controlScale = clamp(Math.round((settings.controlScale + 0.1) * 10) / 10, 1, 1.5);
+    controlsLarger.addEventListener('click', () => {
+        settings.controlScale = clamp(Math.round((settings.controlScale + 0.1) * 10) / 10, defaultControlScale, maxControlScale);
         applySettings('Button size increased.');
     });
 
-    document.getElementById('accessibility-controls-reset').addEventListener('click', () => {
-        settings.controlScale = 1;
+    controlsReset.addEventListener('click', () => {
+        settings.controlScale = defaultControlScale;
         applySettings('Button size reset. Other accessibility settings were not changed.');
     });
 

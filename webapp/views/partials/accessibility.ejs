@@ -23,12 +23,15 @@
                 <button type="button" id="accessibility-text-reset">Reset text</button>
             </div>
         </div>
-        <div class="accessibility-group">
-            <span class="accessibility-label">Button size</span>
+        <div class="accessibility-group" role="group" aria-labelledby="accessibility-controls-label">
+            <div class="accessibility-size-heading">
+                <span id="accessibility-controls-label" class="accessibility-label">Button size</span>
+                <span id="accessibility-controls-value" translate="no">100%</span>
+            </div>
             <div class="accessibility-actions">
-                <button type="button" id="accessibility-controls-smaller">Smaller</button>
+                <button type="button" id="accessibility-controls-smaller" disabled>Smaller</button>
                 <button type="button" id="accessibility-controls-larger">Larger</button>
-                <button type="button" id="accessibility-controls-reset">Reset buttons</button>
+                <button type="button" id="accessibility-controls-reset" disabled>Reset buttons</button>
             </div>
         </div>
         <div class="accessibility-group">
