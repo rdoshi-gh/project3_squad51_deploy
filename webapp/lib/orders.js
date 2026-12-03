@@ -23,7 +23,9 @@ function buildOrder(raw, menu) {
         if (!Object.hasOwn(SIZE_FACTORS, size)) throw new InputError('Choose a valid drink size.');
         const temperature = line.temperature ?? 'Cold';
         if (!TEMPERATURES.includes(temperature)) throw new InputError('Choose a valid drink temperature.');
-        const ice = temperature === 'Hot' ? 'No' : (line.ice ?? 'Regular');
+        const isSmoothie = String(item.category).trim().toLowerCase() === 'smoothie';
+        if (isSmoothie && temperature === 'Hot') throw new InputError('Smoothies are served cold.');
+        const ice = temperature === 'Hot' || isSmoothie ? 'No' : (line.ice ?? 'Regular');
         if (!ICE_LEVELS.includes(ice)) throw new InputError('Choose a valid ice level.');
         if (line.toppings !== undefined && !Array.isArray(line.toppings)) throw new InputError('Choose valid toppings.');
         const toppingIds = [...new Set((line.toppings || []).map(id))];

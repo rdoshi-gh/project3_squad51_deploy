@@ -26,7 +26,8 @@ function buildItems(rows) {
             item.quantity -= covered;
             if (item.quantity > 0) items.push(item);
         } else {
-            items.push({ ...item, size: row.size, sweetness: Number(row.sweetness), temperature: row.temperature, ice: row.ice, toppings: row.toppings || [] });
+            const ice = String(row.category).trim().toLowerCase() === 'smoothie' ? null : row.ice;
+            items.push({ ...item, size: row.size, sweetness: Number(row.sweetness), temperature: row.temperature, ice, toppings: row.toppings || [] });
         }
     }
     return items;

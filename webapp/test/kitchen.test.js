@@ -69,6 +69,11 @@ async function ticket(rows, order = {}) {
     return (await getKitchenOrders(fake)).inProgress[0];
 }
 
+test('smoothie tickets omit ice even for orders saved with the old ice preference', async () => {
+    const { items } = await ticket([{ menu_item_id: 15, name: 'Mango Smoothie', category: 'Smoothie', quantity: 1, ice: 'Extra' }]);
+    assert.equal(items[0].ice, null);
+});
+
 test('toppings stay with their own drink and combined topping rows are not repeated', async () => {
     const { items } = await ticket([
         { menu_item_id: 1, name: 'Classic Milk Tea', category: 'Milk Tea', quantity: 2, topping_ids: [20], toppings: ['Tapioca Pearls'] },

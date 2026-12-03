@@ -77,6 +77,15 @@ test('checkout accepts up to 150% sweetness, defaults to cold, and saves hot dri
     assert.throws(() => buildOrder([{ ...orderItem, temperature: 'Warm' }], menu), /temperature/i);
 });
 
+test('a smoothie is cold and has no adjustable ice level', () => {
+    const smoothie = [{ menu_item_id: 15, name: 'Mango Smoothie', category: ' Smoothie ', price: '6.50' }];
+    const order = buildOrder([{ menuItemId: 15, quantity: 1, ice: 'Extra' }], smoothie);
+    assert.equal(order.lines[0].temperature, 'Cold');
+    assert.equal(order.lines[0].ice, 'No');
+    assert.equal(order.totalCents, 650);
+    assert.throws(() => buildOrder([{ menuItemId: 15, quantity: 1, temperature: 'Hot' }], smoothie), /smoothies are served cold/i);
+});
+
 test('restock report excludes equal/above thresholds and preserves item units', async () => {
     const db = { query: async (sql) => {
         assert.match(sql, /quantity\s*<\s*reorder_level/);
