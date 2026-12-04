@@ -351,3 +351,10 @@ main {
         padding: 20px;
     }
 }
+
+/* Clearer kitchen queue hierarchy and consistent column boundaries. */
+.kitchen-column { border: 2px solid #b8b8b8; box-shadow: 0 2px 8px rgb(0 0 0 / 7%); }
+.order-card { box-shadow: 0 2px 6px rgb(0 0 0 / 6%); }
+.kitchen-header .portal-button { display: inline-flex; align-items: center; gap: 6px; padding: 9px 15px; border: 1px solid #777; border-radius: 999px; background: #fff; color: #111; font-weight: 700; text-decoration: none; }
+.kitchen-header .portal-button:hover { background: #e5e5e5; }
+@media (max-width: 780px) { .kitchen-header { align-items: stretch; } .header-actions { width: 100%; justify-content: flex-start; } .kitchen-column { padding: 16px; } .order-card { padding: 18px; } }

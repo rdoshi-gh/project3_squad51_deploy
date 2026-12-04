@@ -155,3 +155,15 @@ body:not(.kiosk-page) .accessibility-status { color: #555; }
 body:not(.kiosk-page) .accessibility-actions button { border-color: #999; background: #eee; color: #222; }
 body:not(.kiosk-page) .accessibility-check input { accent-color: #444; }
 body:not(.kiosk-page) .translation-feedback { border-color: #777; color: #333; }
+
+/* Kitchen display: keep both columns and every order card distinct in high contrast. */
+body.accessibility-high-contrast .kitchen-column { border: 3px solid #000 !important; background: #fff !important; }
+body.accessibility-high-contrast .order-card { border: 3px solid #000 !important; background: #fff !important; color: #000 !important; }
+body.accessibility-high-contrast .order-items > li + li { border-top: 2px solid #000 !important; }
+body.accessibility-high-contrast .order-source, body.accessibility-high-contrast .order-wait, body.accessibility-high-contrast .ready-label { border: 2px solid #000 !important; }
+
+/* Keep the high-contrast search outline tight to the search control. */
+body.accessibility-high-contrast input[type=\"search\"]:hover,
+body.accessibility-high-contrast input[type=\"search\"]:focus,
+body.accessibility-high-contrast .kiosk-search:hover,
+body.accessibility-high-contrast .kiosk-search:focus-within { border: 2px solid #000 !important; box-shadow: none !important; }

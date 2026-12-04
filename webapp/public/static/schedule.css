@@ -19,3 +19,19 @@
 .schedule-off { color: var(--muted); text-align: center; }
 .schedule-table tfoot { font-size: 14px; font-weight: 600; }
 #cashier-schedule { margin-top: 20px; margin-bottom: 20px; }
+
+/* In high contrast, the sticky employee-name column must remain opaque while
+   the schedule scrolls horizontally, so cells underneath cannot show through. */
+body.accessibility-high-contrast .schedule-table tr > :first-child {
+    position: sticky !important;
+    left: 0 !important;
+    z-index: 3 !important;
+    background: #fff !important;
+    background-color: #fff !important;
+    color: #000 !important;
+    border-right: 2px solid #000 !important;
+    background-clip: padding-box;
+}
+body.accessibility-high-contrast .schedule-table thead tr > :first-child {
+    z-index: 5 !important;
+}

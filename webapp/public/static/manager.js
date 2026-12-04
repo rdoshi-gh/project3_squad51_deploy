@@ -110,10 +110,14 @@
                             await refresh();
                         }
                     ))
-                ] : [
+                ] : (type === 'employees' && (
+                    Number(row.employee_id) === Number(document.body.dataset.employeeId) ||
+                    Number(row.employee_id) === 6 ||
+                    String(row.name).trim().toLowerCase() === 'kiosk'
+                )) ? [] : [
                     button('Delete', () => confirm(
                         `Delete ${def.singular}`,
-                        h('span', {}, 'Delete ', type === 'employees' ? person(row.name) : row.name, '?'),
+                        h('span', {}, 'Delete ', type === 'employees' ? person(row.name) : row.name, '?', type === 'inventory' ? ' This will be blocked if the item is referenced by order or reorder history. Recipe associations will be removed only when deletion is safe.' : ''),
                         async () => {
                             await write(`${type}/${row[def.key]}`, 'DELETE');
                             await refresh();

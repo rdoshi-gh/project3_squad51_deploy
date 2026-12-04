@@ -233,7 +233,7 @@ function createApp({ db = defaultDb, secret = process.env.SESSION_SECRET, app = 
             const row = await db.transaction(async client => {
                 const nextId = await db.nextId(client, entity.table, entity.key);
                 const duplicate = await client.query(`SELECT 1 FROM ${entity.table} WHERE LOWER(name) = LOWER($1)`, [values[0]]);
-                if (duplicate.rows.length) throw new InputError('An item or employee with this name already exists.', 409);
+                if (duplicate.rows.length) throw new InputError(name === 'inventory' ? 'An inventory item with this name already exists.' : name === 'employees' ? 'An employee with this name already exists.' : 'A menu item with this name already exists.', 409);
                 const result = await client.query(`INSERT INTO ${entity.table} (${entity.key}, ${entity.fields.join(', ')}) VALUES (${[nextId, ...values].map((_, i) => `$${i + 1}`).join(', ')}) RETURNING *`, [nextId, ...values]);
                 return result.rows[0];
             });
@@ -250,8 +250,11 @@ function createApp({ db = defaultDb, secret = process.env.SESSION_SECRET, app = 
         app.delete(`/api/manager/${name}/:id`, route(async (req, res) => {
             const recordId = id(req.params.id);
 
-            if (name === 'employees' && recordId === req.session.employeeId) {
-                throw new InputError('You cannot delete your own employee record.');
+            if (name === 'employees') {
+                const [employee] = await db.query('SELECT name FROM employees WHERE employee_id = $1', [recordId]);
+                if (!employee) throw new InputError('Employee not found.', 404);
+                if (recordId === req.session.employeeId) throw new InputError('You cannot delete your own employee account.');
+                if (Number(recordId) === KIOSK_EMPLOYEE_ID || employee.name.trim().toLowerCase() === 'kiosk') throw new InputError('The system Kiosk account cannot be deleted.', 403);
             }
 
             if (name === 'menu') {
@@ -267,10 +270,13 @@ function createApp({ db = defaultDb, secret = process.env.SESSION_SECRET, app = 
 
             await db.transaction(async client => {
                 if (name === 'inventory') {
-                    await client.query(
-                        'DELETE FROM recipes WHERE inventory_item_id = $1',
-                        [recordId]
-                    );
+                    const linked = await client.query(`SELECT
+                        EXISTS (SELECT 1 FROM recipes WHERE inventory_item_id = $1) AS has_recipe,
+                        EXISTS (SELECT 1 FROM reorder_requests WHERE inventory_item_id = $1) AS has_reorders,
+                        EXISTS (SELECT 1 FROM recipes r JOIN order_items oi USING(menu_item_id) WHERE r.inventory_item_id = $1) AS has_orders`, [recordId]);
+                    const refs = linked.rows[0];
+                    if (refs.has_orders || refs.has_reorders) throw new InputError('This inventory item cannot be deleted because it is linked to order or reorder history. Remove its recipe associations only if you intend to stop using it; keep the inventory record to preserve history.', 409);
+                    await client.query('DELETE FROM recipes WHERE inventory_item_id = $1', [recordId]);
                 }
 
                 const { rows } = await client.query(
@@ -353,7 +359,9 @@ function createApp({ db = defaultDb, secret = process.env.SESSION_SECRET, app = 
         const inventoryId = id(req.body.inventory_item_id), quantity = number(req.body.quantity_requested, 'Quantity requested', { min: 0.01, max: 99999999.99 });
         const row = await db.transaction(async client => {
             const requestId = await db.nextId(client, 'reorder_requests', 'reorder_request_id');
-            return (await client.query('INSERT INTO reorder_requests (reorder_request_id, inventory_item_id, quantity_requested, request_date_time) VALUES ($1,$2,$3,NOW()) RETURNING *', [requestId, inventoryId, quantity])).rows[0];
+            const request = (await client.query('INSERT INTO reorder_requests (reorder_request_id, inventory_item_id, quantity_requested, request_date_time) VALUES ($1,$2,$3,NOW()) RETURNING *', [requestId, inventoryId, quantity])).rows[0];
+            await client.query('UPDATE inventory_items SET quantity = quantity + $1 WHERE inventory_item_id = $2', [quantity, inventoryId]);
+            return request;
         });
         res.status(201).json(row);
     }));

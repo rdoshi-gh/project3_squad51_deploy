@@ -49,7 +49,7 @@ async function getKitchenOrders(db) {
         SELECT order_id, order_timestamp, kitchen_status, ready_at, employee_id
         FROM customer_orders
         WHERE kitchen_status = 'ready'
-          AND ready_at >= NOW() - INTERVAL '2 hours'
+          AND ready_at >= NOW() - INTERVAL '15 minutes'
         ORDER BY ready_at DESC, order_id DESC
         LIMIT 30
     `);

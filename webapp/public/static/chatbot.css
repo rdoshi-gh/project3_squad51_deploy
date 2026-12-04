@@ -24,3 +24,6 @@
 .kiosk-chat-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; font-size: 10px; color: #52654f; }
 .kiosk-chat-footer button { flex-shrink: 0; border: 0; background: transparent; color: var(--k-green); text-decoration: underline; font-size: 12px; padding: 6px; }
 @media (max-width: 600px) { .kiosk-chat-launcher { right: 14px; bottom: 150px; padding: 10px 16px; } .kiosk-chat { padding: 18px; } }
+
+/* On the welcome screen there is no fixed cart bar to clear. */
+body.kiosk-page:has(#kiosk-welcome-screen:not([hidden])) .kiosk-chat-launcher { bottom: 24px; }

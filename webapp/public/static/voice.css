@@ -8,3 +8,8 @@
 body.accessibility-high-contrast .voice-input-button { background: #fff !important; color: #000 !important; border: 2px solid #000 !important; }
 body.accessibility-high-contrast .voice-input-button.voice-input-active { background: #000 !important; color: #fff !important; }
 @media (prefers-reduced-motion: reduce) { .voice-input-button.voice-input-active { animation: none; } }
+
+/* Dictation controls outside the customer kiosk use neutral POS styling. */
+body:not(.kiosk-page) .voice-input-button { background: #eee !important; color: #222 !important; border-color: #999 !important; }
+body:not(.kiosk-page) .voice-input-button:hover { background: #e2e2e2 !important; }
+body:not(.kiosk-page) .voice-input-button.voice-input-active { background: #d5d5d5 !important; color: #111 !important; border-color: #555 !important; }
