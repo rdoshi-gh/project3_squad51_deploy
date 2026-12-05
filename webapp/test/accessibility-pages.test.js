@@ -193,6 +193,16 @@ test('kitchen tickets show drink options, order source, and a worded wait status
     assert.deepEqual(text('[data-order-id="2"] .drink-options li'), ['Large size', '150% sweetness', 'Hot', '+ Tapioca Pearls']);
 });
 
+test('kitchen ticket time converts the stored UTC timestamp to local time and is not translated', async t => {
+    const order = { ...kitchenOrder(1, 2), order_timestamp: '2026-11-15T18:05:00' };
+    const ui = await openPage(t, 'kitchen', { language: 'en', kitchen: () => [order] });
+    await waitFor(() => ui.d.querySelector('.order-time')?.textContent);
+    const time = ui.d.querySelector('.order-time');
+    const expected = new Date(Date.UTC(2026, 10, 15, 18, 5)).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    assert.equal(time.textContent, expected);
+    assert.equal(time.getAttribute('translate'), 'no');
+});
+
 test('kitchen wait timers update without rebuilding cards or translating the minutes', async t => {
     let minutes = 4;
     const ui = await openPage(t, 'kitchen', { kitchen: () => [kitchenOrder(1, minutes)] });

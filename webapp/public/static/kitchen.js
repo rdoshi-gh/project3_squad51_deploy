@@ -76,8 +76,13 @@ function orderCard(order, isReady) {
     title.textContent = `Order #${order.order_id}`;
     const time = document.createElement('span');
     time.className = 'order-time';
-    // The DB uses a wall-clock timestamp WITHOUT timezone (original POS behavior).
-    time.textContent = String(order.order_timestamp || '').replace('T', ' ').slice(11, 16);
+    time.setAttribute('translate', 'no');
+    // Order timestamps are stored as UTC wall-clock time (no time zone), as the manager screens assume.
+    const raw = String(order.order_timestamp || '');
+    const placed = raw ? new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(raw) ? raw : `${raw}Z`) : null;
+    time.textContent = placed && !Number.isNaN(placed.getTime())
+        ? placed.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+        : '';
     heading.append(title, time);
     article.append(heading);
 
