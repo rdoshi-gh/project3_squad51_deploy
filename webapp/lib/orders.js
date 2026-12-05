@@ -2,6 +2,8 @@ const { InputError, number, id } = require('./validation');
 const { findReward, applyReward, pointsFor } = require('./rewards');
 
 const SIZE_FACTORS = Object.freeze({ Small: 0.8, Regular: 1, Large: 1.25 });
+const SIZE_OUNCES = Object.freeze({ Small: 12, Regular: 16, Large: 24 });
+const RECIPE_SIZE_FACTORS = Object.freeze({ Small: 0.75, Regular: 1, Large: 1.5 });
 // Kiosk orders have no cashier, so they are recorded under the "Kiosk" employee record.
 const KIOSK_EMPLOYEE_ID = 6;
 const ICE_LEVELS = ['No', 'Light', 'Regular', 'Extra'];
@@ -66,6 +68,14 @@ async function saveOrder(db, employeeId, raw, customerName = '', { customerId, r
         const recipeRows = (await client.query(`SELECT r.menu_item_id, r.inventory_item_id, r.quantity_required, i.name AS ingredient_name
             FROM recipes r JOIN inventory_items i USING (inventory_item_id)
             WHERE r.menu_item_id = ANY($1::int[])`, [allMenuIds])).rows;
+        // Cup sizes are physical inventory items, not fractional recipe quantities.
+        const cupRows = (await client.query(`SELECT inventory_item_id, name FROM inventory_items
+            WHERE name ILIKE '%cup%'`)).rows;
+        const cupInventoryByOz = new Map();
+        for (const cup of cupRows) {
+            const match = String(cup.name).match(/(?:^|\D)(12|16|24)\s*oz\b/i);
+            if (match) cupInventoryByOz.set(Number(match[1]), Number(cup.inventory_item_id));
+        }
         const recipeByMenu = new Map();
         for (const recipe of recipeRows) {
             const list = recipeByMenu.get(Number(recipe.menu_item_id)) || [];
@@ -76,13 +86,22 @@ async function saveOrder(db, employeeId, raw, customerName = '', { customerId, r
             const addRecipe = (menuId, factor, sweetnessFactor = 1) => {
                 for (const recipe of recipeByMenu.get(Number(menuId)) || []) {
                     const ingredientName = String(recipe.ingredient_name).toLowerCase();
+                    // Cup recipes are replaced below with exactly one selected-size cup.
+                    if (/\bcups?\b/.test(ingredientName)) continue;
+                    const packagingFactor = /\b(lids?|straws?)\b/.test(ingredientName) ? 1 : factor;
                     const sugarFactor = /sugar|syrup|sweetener/.test(ingredientName) ? sweetnessFactor : 1;
-                    const needed = Number(recipe.quantity_required) * factor * sugarFactor * line.quantity;
+                    const needed = Number(recipe.quantity_required) * packagingFactor * sugarFactor * line.quantity;
                     const inventoryId = Number(recipe.inventory_item_id);
                     needsByIngredient.set(inventoryId, (needsByIngredient.get(inventoryId) || 0) + needed);
                 }
             };
-            addRecipe(line.menuItemId, line.sizeFactor, line.sweetness / 100);
+            addRecipe(line.menuItemId, RECIPE_SIZE_FACTORS[line.size], line.sweetness / 100);
+            const cupOz = SIZE_OUNCES[line.size];
+            const cupInventoryId = cupInventoryByOz.get(cupOz);
+            if (!cupInventoryId) {
+                throw new InputError(`Missing inventory item for ${cupOz}oz cups. Add that cup size to inventory before taking orders.`, 409);
+            }
+            needsByIngredient.set(cupInventoryId, (needsByIngredient.get(cupInventoryId) || 0) + line.quantity);
             // Topping recipes are not scaled by cup size or sweetness.
             for (const toppingId of line.toppings) addRecipe(toppingId, 1, 1);
         }
