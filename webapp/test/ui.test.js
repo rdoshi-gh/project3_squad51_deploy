@@ -20,6 +20,13 @@ for (const view of ['manager', 'cashier']) {
         assert.deepEqual(ui.navigation, [{ method: 'replace', url: '/' }]);
         assert.equal(ui.dialog.open, false);
     });
+
+    test(`${view} leaves the workspace only through Log Out, with no Back to Portal link`, async t => {
+        const ui = await createUi({ view });
+        t.after(() => ui.dom.window.close());
+        assert.equal(ui.document.querySelector('a[href="/"]'), null);
+        assert.ok(ui.document.getElementById('logout'));
+    });
 }
 
 test('cancelling logout keeps the workspace and sends no logout request', async t => {
