@@ -294,6 +294,15 @@ record must exist in the connected database. The legacy
 `database/project2/sql_files/allow_kiosk_orders.sql` script allows a null employee
 ID, but the current kiosk route does not submit null employee IDs.
 
+### Direct kiosk URL for accessibility scans
+
+Use `/kiosk?scan=1` to open the ordering screen directly for an accessibility
+scanner, without the welcome name form. This uses the same menu, cart, and
+checkout code, with the guest name Boba fan. It does not sign anyone in or grant
+loyalty access. The normal `/kiosk` URL still opens the welcome screen, and
+completing an order still returns to that normal URL. Opening the scan URL does
+not submit an order or modify database records.
+
 ## Accessibility controls and Spanish translation
 
 The portal, employee sign-in pages, kiosk, cashier, manager (including Customer

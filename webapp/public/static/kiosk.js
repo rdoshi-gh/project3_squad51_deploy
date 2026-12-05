@@ -58,6 +58,8 @@
     const button = (label, action, primary = false) => make('button', { type: 'button', class: primary ? 'kiosk-primary' : 'kiosk-secondary', onclick: action }, label);
     const SIZE_FACTORS = Object.freeze({ Small: 0.8, Regular: 1, Large: 1.25 });
     let menu = [], cart = [], activeCategory = 'All drinks', busy = false, orderComplete = false, customerName = '';
+    // The explicit scan URL opens the public menu as a guest; normal entry still asks for a name.
+    if (document.body.dataset.scanOrdering === 'true') customerName = 'Boba fan';
     // Rewards: catalog and balance come from the server; only signed-in customers can redeem.
     let rewards = { signedIn: false, points: 0, rewards: [] }, selectedRewardId = null;
     const pluralPoints = count => `${count} ${count === 1 ? 'point' : 'points'}`;

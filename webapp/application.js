@@ -65,7 +65,7 @@ function createApp({ db = defaultDb, secret = process.env.SESSION_SECRET, app = 
             if (row) customer = { firstName: signedIn.firstName, points: row.points };
             else signOutCustomer(res);
         }
-        res.render('kiosk', { customer, googleEnabled: google.enabled, signinError: google.message(req.query.signin_error) });
+        res.render('kiosk', { customer, googleEnabled: google.enabled, signinError: google.message(req.query.signin_error), scanMode: req.query.scan === '1' });
     }));
     app.post('/kiosk/sign-out', (req, res) => { signOutCustomer(res); res.redirect(303, '/kiosk'); });
 
