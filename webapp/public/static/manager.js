@@ -73,7 +73,9 @@
 
     async function records(type) {
         const def = definitions[type];
-        const rows = await get(type);
+        const rows = (await get(type)).filter(row => type !== 'employees' || (
+            Number(row.employee_id) !== 6 && String(row.name).trim().toLowerCase() !== 'kiosk'
+        ));
         const search = input('', 'search', { placeholder: def.search, required: false, 'aria-label': def.search });
         const target = h('div');
         const refresh = () => loadPage();
