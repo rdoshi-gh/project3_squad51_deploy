@@ -72,6 +72,7 @@
                     <p id="kiosk-name-error" class="kiosk-message" role="alert"></p>
                     <button class="kiosk-primary kiosk-start-button" type="submit"><span data-i18n="welcome.startOrder">Start my order</span> <span aria-hidden="true">→</span></button>
                 </form>
+                <div class="kiosk-welcome-account">
                 <% if (customer) { %>
                 <p class="kiosk-welcome-note">You're signed in. This order earns points, and you can redeem them at checkout.</p>
                 <div data-reward-progress hidden></div>
@@ -81,6 +82,7 @@
                 <% } else { %>
                 <p class="kiosk-welcome-note">No account needed. Just good drinks.</p>
                 <% } %>
+                </div>
             </div>
         </section>
     </main>

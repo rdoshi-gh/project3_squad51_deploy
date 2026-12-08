@@ -214,6 +214,9 @@ legend { font-weight: 600; padding: 0 8px; }
 .kiosk-name-form input:focus { border-color: var(--k-green); outline-color: #426d52; }
 .kiosk-start-button { min-height: 52px; margin-top: 7px; padding: 12px 18px; border-radius: 9px; background: var(--k-green) !important; box-shadow: 0 6px 14px #285b4320; color: white !important; font-weight: 700; }
 .kiosk-start-button:hover { background: var(--k-green-dark) !important; transform: translateY(-1px); }
+/* Reserve account space so sign-in and asynchronously loaded rewards do not resize the card.
+   Large text can scroll within this area instead of being clipped. */
+.kiosk-welcome-account { height: 280px; overflow-y: auto; scrollbar-gutter: stable; }
 .kiosk-welcome-note { margin-top: 18px; color: var(--k-muted); font-size: 12px; }
 .kiosk-weather { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; max-width: 390px; margin: 22px 0; padding: 15px 17px; border: 1px solid #dce6d8; border-radius: 14px; background: linear-gradient(120deg, #f0f5ec, #fafbf6); color: var(--k-green); }
 .kiosk-weather-icon { display: grid; place-items: center; flex: 0 0 42px; height: 42px; border-radius: 50%; background: #e2ecd9; font-size: 30px; line-height: 1; }
