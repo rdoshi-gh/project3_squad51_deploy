@@ -62,6 +62,8 @@ window.POS = (() => {
                 h('input', { type: 'radio', name, value: String(value), checked: String(value) === String(selected) }), content(value)))));
     }
     const picked = group => group.querySelector('input:checked').value;
+    // Food items (category "Food") have no size, sweetness, temperature, ice, or toppings.
+    const isFood = item => String(item?.category || '').trim().toLowerCase() === 'food';
     const hasTemperatureChoice = item => item.category.trim().toLowerCase() !== 'smoothie';
     const hasIceChoice = (item, temperature) => temperature === 'Cold' && hasTemperatureChoice(item);
     function stepper(value, label, onChange) {
@@ -166,5 +168,5 @@ window.POS = (() => {
         const result = await send('/api/logout', 'POST');
         location.replace(result.location || '/');
     }, 'Log Out'));
-    return { h, api, send, button, field, input, select, choices, picked, hasTemperatureChoice, hasIceChoice, stepper, panel, table, metrics, chart, rewardProgress, modal, confirm, announce, money, numeric, dateTime, presetDates };
+    return { h, api, send, button, field, input, select, choices, picked, isFood, hasTemperatureChoice, hasIceChoice, stepper, panel, table, metrics, chart, rewardProgress, modal, confirm, announce, money, numeric, dateTime, presetDates };
 })();

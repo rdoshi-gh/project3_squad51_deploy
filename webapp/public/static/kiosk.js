@@ -1,5 +1,5 @@
 (() => {
-    const { choices, picked, hasTemperatureChoice, hasIceChoice, stepper } = window.POS;
+    const { choices, picked, isFood, hasTemperatureChoice, hasIceChoice, stepper } = window.POS;
     async function refreshWeather() {
         const cards = document.querySelectorAll('.kiosk-weather');
         try {
@@ -95,6 +95,7 @@
         return art;
     }
     const optionsText = line => {
+        if (isFood(findItem(line.menuItemId))) return '';
         const details = [line.size || 'Regular', `${line.sweetness}% sweetness`, line.temperature];
         if (hasIceChoice(findItem(line.menuItemId), line.temperature)) details.push(`${line.ice} ice`);
         const toppings = line.toppings.map(id => findItem(id)?.name).filter(Boolean);
@@ -132,7 +133,7 @@
         const normalize = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
         const query = normalize(search.value.trim());
         const searchable = text => window.POSLanguage ? window.POSLanguage.searchText(text) : text;
-        const rows = drinks().filter(item => (activeCategory === 'All drinks' || item.category === activeCategory) && normalize(`${searchable(item.name)} ${searchable(item.category)}`).includes(query));
+        const rows = drinks().filter(item => (activeCategory === 'All drinks' ? !isFood(item) : item.category === activeCategory) && normalize(`${searchable(item.name)} ${searchable(item.category)}`).includes(query));
         const sort = document.getElementById('kiosk-sort').value;
         const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
         if (sort.startsWith('name-')) rows.sort((a, b) => byName(a, b) * (sort === 'name-desc' ? -1 : 1));
@@ -149,7 +150,7 @@
         const count = cart.reduce((sum, line) => sum + line.quantity, 0);
         document.getElementById('kiosk-cart-count').textContent = count;
         document.getElementById('kiosk-cart-total').textContent = money(cartCents() / 100);
-        document.getElementById('kiosk-cart-label').textContent = count ? `${count} ${count === 1 ? 'drink' : 'drinks'} in your order` : 'Your order is waiting';
+        document.getElementById('kiosk-cart-label').textContent = count ? `${count} ${count === 1 ? 'item' : 'items'} in your order` : 'Your order is waiting';
         cartHint.textContent = count ? 'Looking good. Ready when you are.' : 'Add a drink to get started';
         document.getElementById('kiosk-review').disabled = !count || busy;
     }
@@ -165,6 +166,7 @@
     }
     function customize(item, editIndex = -1) {
         const existing = editIndex >= 0 ? cart[editIndex] : null;
+        const food = isFood(item);
         const { number: quantity, control: quantityControl } = stepper(existing?.quantity || 1, 'Quantity', () => preview());
         const size = choices('Drink size', Object.keys(SIZE_FACTORS), existing?.size || 'Regular', value => [
             make('span', {}, value), make('small', { translate: 'no' }, money(drinkCents(item, value) / 100))
@@ -189,11 +191,11 @@
         const toppings = toppingControls.length ? make('fieldset', { class: 'kiosk-customize-toppings' }, make('legend', {}, 'Optional toppings'),
             make('div', { class: 'kiosk-topping-options' }, toppingControls.map(({ topping, check }) => make('label', {}, check,
                 make('span', {}, make('span', {}, topping.name), make('small', { translate: 'no' }, `+${money(topping.price)}`)))))) : null;
-        form.append(make('div', { class: 'kiosk-customize-options' },
+        if (!food) form.append(make('div', { class: 'kiosk-customize-options' },
             make('div', { class: 'kiosk-customize-grid' }, size, temperature, sweetness, ice), toppings));
         const preview = () => {
-            const drinkTotal = drinkCents(item, picked(size));
-            const toppingTotal = toppingControls.filter(row => row.check.checked).reduce((sum, row) => sum + cents(row.topping), 0);
+            const drinkTotal = drinkCents(item, food ? 'Regular' : picked(size));
+            const toppingTotal = food ? 0 : toppingControls.filter(row => row.check.checked).reduce((sum, row) => sum + cents(row.topping), 0);
             const amount = money((drinkTotal + toppingTotal) * Math.max(1, Number(quantity.value) || 1) / 100);
             if (price.textContent !== amount) {
                 price.textContent = amount;
@@ -213,6 +215,7 @@
             const line = { menuItemId: Number(item.menu_item_id), quantity: count, size: picked(size), sweetness: Number(picked(sweetness)),
                 temperature: selectedTemperature(), ice: ice.disabled ? 'No' : picked(ice),
                 toppings: toppingControls.filter(row => row.check.checked).map(row => Number(row.topping.menu_item_id)) };
+            if (food) Object.assign(line, { size: 'Regular', sweetness: 100, temperature: 'Cold', ice: 'No', toppings: [] });
             if (existing) cart[editIndex] = line;
             else {
                 const match = cart.find(row => row.menuItemId === line.menuItemId && row.size === line.size && row.temperature === line.temperature && row.ice === line.ice && row.sweetness === line.sweetness && [...row.toppings].sort().join(',') === [...line.toppings].sort().join(',') && row.quantity + line.quantity <= 99);

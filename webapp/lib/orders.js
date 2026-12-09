@@ -8,6 +8,8 @@ const RECIPE_SIZE_FACTORS = Object.freeze({ Small: 0.75, Regular: 1, Large: 1.5 
 const KIOSK_EMPLOYEE_ID = 6;
 const ICE_LEVELS = ['No', 'Light', 'Regular', 'Extra'];
 const TEMPERATURES = ['Cold', 'Hot'];
+// Food (e.g. Popcorn Chicken) has no drink options, toppings, or cup.
+const isFood = item => String(item?.category || '').trim().toLowerCase() === 'food';
 
 function buildOrder(raw, menu) {
     if (!Array.isArray(raw) || !raw.length || raw.length > 100) throw new InputError('Add 1–100 items to the order.');
@@ -20,6 +22,15 @@ function buildOrder(raw, menu) {
         if (!item || String(item.category).toLowerCase() === 'topping') throw new InputError('Choose an available drink or food item.');
         if (item.is_active === false) throw new InputError(`${item.name} is no longer available. Remove it from this order and try again.`, 409);
         const quantity = number(line.quantity, 'Quantity', { min: 1, max: 99, integer: true });
+        if (isFood(item)) {
+            if (Array.isArray(line.toppings) && line.toppings.length) throw new InputError('Toppings can only be added to drinks.');
+            const eachCents = Math.round(Number(item.price) * 100);
+            totalCents += eachCents * quantity;
+            sold.set(Number(item.menu_item_id), (sold.get(Number(item.menu_item_id)) || 0) + quantity);
+            // Stored with neutral values that satisfy the order_items drink constraints.
+            return { menuItemId: Number(item.menu_item_id), name: item.name, quantity, sweetness: 100, temperature: 'Cold', ice: 'No',
+                size: 'Regular', sizeFactor: 1, toppings: [], eachCents, food: true };
+        }
         const sweetness = number(line.sweetness ?? 100, 'Sweetness', { min: 0, max: 150, integer: true });
         const size = line.size ?? 'Regular';
         if (!Object.hasOwn(SIZE_FACTORS, size)) throw new InputError('Choose a valid drink size.');
@@ -95,6 +106,7 @@ async function saveOrder(db, employeeId, raw, customerName = '', { customerId, r
                     needsByIngredient.set(inventoryId, (needsByIngredient.get(inventoryId) || 0) + needed);
                 }
             };
+            if (line.food) { addRecipe(line.menuItemId, 1, 1); continue; }
             addRecipe(line.menuItemId, RECIPE_SIZE_FACTORS[line.size], line.sweetness / 100);
             const cupOz = SIZE_OUNCES[line.size];
             const cupInventoryId = cupInventoryByOz.get(cupOz);
@@ -167,4 +179,4 @@ async function saveOrder(db, employeeId, raw, customerName = '', { customerId, r
 }
 
 
-module.exports = { buildOrder, saveOrder, SIZE_FACTORS, KIOSK_EMPLOYEE_ID, pointsFor };
+module.exports = { buildOrder, saveOrder, SIZE_FACTORS, KIOSK_EMPLOYEE_ID, pointsFor, isFood };

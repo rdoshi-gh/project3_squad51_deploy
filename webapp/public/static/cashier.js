@@ -1,5 +1,5 @@
 (() => {
-    const { h, api, send, button, choices, picked, hasTemperatureChoice, hasIceChoice, stepper, modal, confirm, announce, money } = POS;
+    const { h, api, send, button, choices, picked, isFood, hasTemperatureChoice, hasIceChoice, stepper, modal, confirm, announce, money } = POS;
     const grid = document.getElementById('menu-grid'), error = document.getElementById('cashier-message');
     const dialog = document.getElementById('modal');
     let menu = [], order = [], undo = [], redo = [], category = 'All Items', committing = false;
@@ -11,6 +11,7 @@
     const each = line => drinkCents(find(line.menuItemId), line.size) + line.toppings.reduce((sum, id) => sum + cents(find(id)), 0);
     const total = () => order.reduce((sum, line) => sum + each(line) * line.quantity, 0);
     const options = line => {
+        if (isFood(find(line.menuItemId))) return '';
         const details = [line.size || 'Regular', `${line.sweetness}% sweetness`, line.temperature];
         if (hasIceChoice(find(line.menuItemId), line.temperature)) details.push(`${line.ice} ice`);
         if (line.toppings.length) details.push(line.toppings.map(id => find(id).name).join(', '));
@@ -53,6 +54,7 @@
     }
     function customize(item, index) {
         const existing = index === undefined ? null : order[index];
+        const food = isFood(item);
         const { number: quantity, control: quantityControl } = stepper(existing?.quantity || 1, 'Quantity', () => updatePrice());
         // Each size shows its price so the cashier can answer "how much is a large?" at a glance.
         const size = choices('Size', Object.keys(SIZE_FACTORS), existing?.size || 'Regular',
@@ -67,17 +69,23 @@
         const toppingControls = menu.filter(topping => topping.category.toLowerCase() === 'topping').map(topping => ({ item: topping,
             control: h('input', { type: 'checkbox', value: topping.menu_item_id, checked: existing?.toppings.includes(Number(topping.menu_item_id)) || false }) }));
         const preview = h('strong'), form = h('form');
-        const draft = () => ({ menuItemId: Number(item.menu_item_id), quantity: Number(quantity.value), size: picked(size), sweetness: Number(picked(sweetness)),
-            temperature: selectedTemperature(), ice: ice.disabled ? 'No' : picked(ice),
-            toppings: toppingControls.filter(row => row.control.checked).map(row => Number(row.item.menu_item_id)) });
+        const draft = () => food
+            ? { menuItemId: Number(item.menu_item_id), quantity: Number(quantity.value), size: 'Regular', sweetness: 100, temperature: 'Cold', ice: 'No', toppings: [] }
+            : { menuItemId: Number(item.menu_item_id), quantity: Number(quantity.value), size: picked(size), sweetness: Number(picked(sweetness)),
+                temperature: selectedTemperature(), ice: ice.disabled ? 'No' : picked(ice),
+                toppings: toppingControls.filter(row => row.control.checked).map(row => Number(row.item.menu_item_id)) };
         const updatePrice = () => { const line = draft(); preview.textContent = `Item Total: ${money(each(line) * (Number.isFinite(line.quantity) ? line.quantity : 0) / 100)}`; };
         const toppings = toppingControls.length ? h('fieldset', {}, h('legend', {}, 'Toppings'), h('div', { class: 'checkbox-list' }, toppingControls.map(({ item: topping, control }) => h('label', {}, control, `${topping.name} (+${money(topping.price)})`)))) : null;
         const quantityField = h('div', { class: 'field' }, h('span', { class: 'field-label', 'aria-hidden': 'true' }, 'Quantity'), quantityControl);
         // Two columns keep every option, the price, and Add to Order on screen without scrolling.
-        form.classList.add('drink-options-form');
-        form.append(h('div', { class: 'drink-options' },
-            h('div', { class: 'drink-options-column' }, size, temperature, ice),
-            h('div', { class: 'drink-options-column' }, sweetness, quantityField, toppings)));
+        // Food only needs a quantity.
+        if (food) form.append(quantityField);
+        else {
+            form.classList.add('drink-options-form');
+            form.append(h('div', { class: 'drink-options' },
+                h('div', { class: 'drink-options-column' }, size, temperature, ice),
+                h('div', { class: 'drink-options-column' }, sweetness, quantityField, toppings)));
+        }
         const save = h('button', { type: 'submit', class: 'primary' }, existing ? 'Update Item' : 'Add to Order');
         form.append(h('div', { class: 'drink-options-footer' }, preview, h('div', { class: 'dialog-footer' }, button('Cancel', () => dialog.close()), save)));
         form.addEventListener('input', updatePrice); updatePrice();
