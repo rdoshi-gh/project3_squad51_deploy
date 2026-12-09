@@ -21,6 +21,9 @@ function buildOrder(raw, menu) {
         const item = byId.get(id(line.menuItemId));
         if (!item || String(item.category).toLowerCase() === 'topping') throw new InputError('Choose an available drink or food item.');
         if (item.is_active === false) throw new InputError(`${item.name} is no longer available. Remove it from this order and try again.`, 409);
+        // Water has one fixed preparation, regardless of submitted customization fields.
+        const water = /^(?:bottled\s+)?water$/i.test(item.name.trim()) || String(item.category).trim().toLowerCase() === 'water';
+        if (water) line = { ...line, size: 'Regular', sweetness: 0, temperature: 'Cold', ice: 'No', toppings: [] };
         const quantity = number(line.quantity, 'Quantity', { min: 1, max: 99, integer: true });
         if (isFood(item)) {
             if (Array.isArray(line.toppings) && line.toppings.length) throw new InputError('Toppings can only be added to drinks.');

@@ -64,7 +64,8 @@ window.POS = (() => {
     const picked = group => group.querySelector('input:checked').value;
     // Food items (category "Food") have no size, sweetness, temperature, ice, or toppings.
     const isFood = item => String(item?.category || '').trim().toLowerCase() === 'food';
-    const hasTemperatureChoice = item => item.category.trim().toLowerCase() !== 'smoothie';
+    const isWater = item => /^(?:bottled\s+)?water$/i.test(item.name.trim()) || item.category.trim().toLowerCase() === 'water';
+    const hasTemperatureChoice = item => !isWater(item) && item.category.trim().toLowerCase() !== 'smoothie';
     const hasIceChoice = (item, temperature) => temperature === 'Cold' && hasTemperatureChoice(item);
     function stepper(value, label, onChange) {
         const number = h('input', { type: 'number', value, min: 1, max: 99, step: 1, inputmode: 'numeric', required: true, 'aria-label': label });
@@ -168,5 +169,5 @@ window.POS = (() => {
         const result = await send('/api/logout', 'POST');
         location.replace(result.location || '/');
     }, 'Log Out'));
-    return { h, api, send, button, field, input, select, choices, picked, isFood, hasTemperatureChoice, hasIceChoice, stepper, panel, table, metrics, chart, rewardProgress, modal, confirm, announce, money, numeric, dateTime, presetDates };
+    return { h, api, send, button, field, input, select, choices, picked, isFood, isWater, hasTemperatureChoice, hasIceChoice, stepper, panel, table, metrics, chart, rewardProgress, modal, confirm, announce, money, numeric, dateTime, presetDates };
 })();
