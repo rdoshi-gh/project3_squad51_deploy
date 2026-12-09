@@ -131,3 +131,15 @@ test('double mark-ready returns 409 and unknown orders return 404', async () => 
         await assert.rejects(() => markKitchenOrderReady(fake, 42), error => error.status === status);
     }
 });
+
+test('kitchen tickets list food by name and quantity without drink options', async () => {
+    const fake = { async query(sql) {
+        if (sql.includes("WHERE kitchen_status = 'in_progress'")) return [{ order_id: 7, kitchen_status: 'in_progress', order_timestamp: '2026-12-09T12:00' }];
+        if (sql.includes("WHERE kitchen_status = 'ready'")) return [];
+        if (sql.includes('FROM order_items')) return [{ order_id: 7, name: 'Popcorn Chicken', category: 'Food', quantity: 2,
+            size: 'Regular', sweetness: 100, temperature: 'Cold', ice: 'No', topping_ids: [], toppings: [] }];
+        throw new Error(`Unexpected SQL: ${sql}`);
+    } };
+    const { inProgress } = await getKitchenOrders(fake);
+    assert.deepEqual(inProgress[0].items, [{ name: 'Popcorn Chicken', category: 'Food', quantity: 2 }]);
+});

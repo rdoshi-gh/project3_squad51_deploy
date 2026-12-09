@@ -66,6 +66,34 @@ test('cashier totals use database prices and count toppings for each drink', () 
     assert.throws(() => buildOrder([{ menuItemId: 1, quantity: 1, toppings: [1] }], menu));
 });
 
+test('food items use the menu price with no drink options, toppings, or cup', () => {
+    const foodMenu = [...menu, { menu_item_id: 3, name: 'Popcorn Chicken', category: 'Food', price: '5.75' }];
+    const result = buildOrder([{ menuItemId: 3, quantity: 2, size: 'Large', sweetness: 50, temperature: 'Hot', ice: 'Extra' }], foodMenu);
+    assert.equal(result.totalCents, 1150, 'size does not change the food price');
+    const [line] = result.lines;
+    assert.deepEqual([line.size, line.sweetness, line.temperature, line.ice, line.toppings], ['Regular', 100, 'Cold', 'No', []]);
+    assert.equal(line.food, true);
+    assert.throws(() => buildOrder([{ menuItemId: 3, quantity: 1, toppings: [2] }], foodMenu), /drinks/);
+});
+
+test('saving a food order deducts its recipe but never a cup', async () => {
+    const foodMenu = [{ menu_item_id: 3, name: 'Popcorn Chicken', category: 'Food', price: '5.75', is_active: true }];
+    const calls = [];
+    const client = { query: async (sql, values) => {
+        calls.push({ sql, values });
+        if (sql.includes('FROM menu_items')) return { rows: foodMenu };
+        if (sql.includes('FROM recipes')) return { rows: [{ menu_item_id: 3, inventory_item_id: 40, quantity_required: '0.35', ingredient_name: 'Popcorn Chicken (frozen)' }] };
+        if (sql.includes("ILIKE '%cup%'")) return { rows: [] };
+        if (sql.includes('FROM inventory_items')) return { rows: [{ inventory_item_id: 40, name: 'Popcorn Chicken (frozen)', unit: 'lbs', quantity: '10' }] };
+        if (sql.includes('INSERT INTO customer_orders')) return { rows: [{ order_id: 10, order_timestamp: '2026-12-09T12:00:00' }] };
+        return { rows: [] };
+    } };
+    const result = await saveOrder({ nextId: async () => 10, transaction: fn => fn(client) }, 1, [{ menuItemId: 3, quantity: 2 }]);
+    assert.equal(result.total, 11.5);
+    const updates = calls.filter(call => call.sql.includes('UPDATE inventory_items'));
+    assert.deepEqual(updates.map(call => call.values), [[0.7, 40]]);
+});
+
 test('checkout accepts up to 150% sweetness, defaults to cold, and saves hot drinks without ice', () => {
     const orderItem = { menuItemId: 1, quantity: 1 };
     const order = buildOrder([orderItem, { ...orderItem, temperature: 'Hot', sweetness: 150, ice: 'Extra' }], menu);

@@ -171,6 +171,53 @@ for (const view of ['kiosk', 'cashier']) {
     });
 }
 
+for (const view of ['kiosk', 'cashier']) {
+    test(`${view} lists food in its own category and adds it with only a quantity`, async t => {
+        const kiosk = view === 'kiosk';
+        const menuUrl = kiosk ? '/api/kiosk/menu' : '/api/menu';
+        const orderUrl = kiosk ? '/api/kiosk/orders' : '/api/orders';
+        const ui = await createUi({ view, locals: { customer: null, googleEnabled: false, signinError: '' }, fetch: async url => {
+            if (url === menuUrl) return response([
+                { menu_item_id: 1, name: 'Milk Tea', category: 'Milk Tea', price: '5.00' },
+                { menu_item_id: 2, name: 'Boba', category: 'Topping', price: '0.75' },
+                { menu_item_id: 3, name: 'Popcorn Chicken', category: 'Food', price: '5.75' }
+            ]);
+            if (url === orderUrl) return response({ order_id: 9, total: 11.5 }, 201);
+            if (url === '/api/kiosk/rewards') return response({ signedIn: false, rewards: [] });
+            return response({ error: 'Unavailable' }, 503);
+        } });
+        t.after(() => ui.dom.window.close());
+        ui.window.HTMLElement.prototype.scrollIntoView = () => {};
+        ui.run(view);
+        await flush();
+        const dialog = kiosk ? ui.document.getElementById('kiosk-dialog') : ui.dialog;
+        const submit = form => form.dispatchEvent(new ui.window.Event('submit', { cancelable: true }));
+        if (kiosk) {
+            ui.document.getElementById('kiosk-customer-name').value = 'Test';
+            submit(ui.document.getElementById('kiosk-name-form'));
+        }
+        const categories = ui.document.getElementById(kiosk ? 'kiosk-categories' : 'categories');
+        assert.ok([...categories.querySelectorAll('button')].some(node => node.textContent === 'Food'));
+        const names = () => [...ui.document.querySelectorAll(kiosk ? '.kiosk-drink-card h3' : '.menu-item strong')].map(node => node.textContent);
+        if (kiosk) assert.deepEqual(names(), ['Milk Tea'], 'All drinks leaves food out');
+        ui.findButton('Food', categories).click();
+        assert.deepEqual(names(), ['Popcorn Chicken']);
+
+        ui.document.querySelector(kiosk ? '.kiosk-add-drink' : '.menu-item').click();
+        assert.equal(dialog.querySelectorAll('fieldset').length, 0, 'no size, sweetness, ice, or topping choices');
+        const [, plus] = dialog.querySelectorAll('.stepper-button');
+        plus.click();
+        assert.match(dialog.textContent, /\$11\.50/);
+        submit(dialog.querySelector('form'));
+
+        if (kiosk) { ui.document.getElementById('kiosk-review').click(); ui.findButton('Place order', dialog).click(); }
+        else ui.document.getElementById('checkout').click();
+        await flush();
+        const sent = JSON.parse(ui.requests.find(request => request.url === orderUrl).options.body);
+        assert.deepEqual(sent.lines, [{ menuItemId: 3, quantity: 2, size: 'Regular', sweetness: 100, temperature: 'Cold', ice: 'No', toppings: [] }]);
+    });
+}
+
 test('kiosk shows a cup icon for new drinks and failed images, and confirms an added drink', async t => {
     const menu = [
         { menu_item_id: 15, name: 'Renamed Smoothie', category: 'Smoothie', price: '5.00' },

@@ -25,6 +25,8 @@ function buildItems(rows) {
             shown.set(toppingId, (shown.get(toppingId) || 0) - covered);
             item.quantity -= covered;
             if (item.quantity > 0) items.push(item);
+        } else if (String(row.category).trim().toLowerCase() === 'food') {
+            items.push(item);
         } else {
             const ice = String(row.category).trim().toLowerCase() === 'smoothie' ? null : row.ice;
             items.push({ ...item, size: row.size, sweetness: Number(row.sweetness), temperature: row.temperature, ice, toppings: row.toppings || [] });
