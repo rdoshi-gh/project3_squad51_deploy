@@ -83,7 +83,16 @@ body.accessibility-high-contrast :is(button, input, select, textarea)[disabled]:
 body.accessibility-high-contrast label:has(input:checked) { outline: 2px solid #000; outline-offset: 2px; }
 body.accessibility-high-contrast .choice:has(input:checked) { background: #000 !important; color: #fff !important; }
 body.accessibility-high-contrast .kiosk-dialog .choice:has(input:focus-visible) { outline: 3px dashed #000; outline-offset: 3px; }
-body.accessibility-high-contrast .kiosk-celebration { display: none; }
+/* Preserve the cup artwork under the high-contrast background reset. */
+body.accessibility-high-contrast .kiosk-celebration-cup {
+    --pearl-color: #fff;
+    background-color: #000 !important;
+    background-image: var(--celebration-pearls) !important;
+}
+body.accessibility-high-contrast :is(.kiosk-celebration-straw, .kiosk-celebration-splash span),
+body.accessibility-high-contrast .kiosk-celebration-seal::after { background-color: #000 !important; }
+body.accessibility-high-contrast .kiosk-celebration-cup::after,
+body.accessibility-high-contrast .kiosk-celebration-seal { background-color: #fff !important; }
 body.accessibility-high-contrast :focus-visible {
     outline: 3px solid #000 !important;
     outline-offset: 3px !important;

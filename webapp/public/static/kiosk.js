@@ -78,13 +78,19 @@
     const drinkCents = (item, size) => Math.round(Number(item.price) * SIZE_FACTORS[size || 'Regular'] * 100);
     const lineCents = line => drinkCents(findItem(line.menuItemId), line.size) + line.toppings.reduce((sum, id) => sum + cents(findItem(id)), 0);
     const cartCents = () => cart.reduce((sum, line) => sum + lineCents(line) * line.quantity, 0);
+    // Items added after the original menu can have different IDs across databases.
+    const namedPhotos = new Map([
+        ['christmas tea', 'christmas-tea'],
+        ['water', 'water'],
+        ['bamboo charcoal milk tea', 'bamboo-charcoal-milk-tea'],
+        ['popcorn chicken', 'popcorn-chicken']
+    ]);
     function drinkArt(item) {
         const placeholder = make('span', { class: 'kiosk-drink-placeholder' });
         const art = make('div', { class: 'kiosk-drink-art', 'aria-hidden': 'true' }, placeholder);
         const id = Number(item.menu_item_id);
-        // The seasonal drink can have different IDs depending on when it was added.
-        const photoFile = item.name.trim().toLowerCase() === 'christmas tea' ? 'christmas-tea'
-            : Number.isInteger(id) && id >= 1 && id <= 19 ? id : null;
+        const photoFile = namedPhotos.get(item.name.trim().toLowerCase())
+            ?? (Number.isInteger(id) && id >= 1 && id <= 19 ? id : null);
         if (photoFile !== null) {
             const photo = make('img', { alt: '', loading: 'lazy', decoding: 'async',
                 onload: () => { photo.classList.add('is-loaded'); placeholder.hidden = true; },

@@ -412,13 +412,17 @@ body.accessibility-high-contrast .kiosk-add-price { border-color: currentColor !
 .kiosk-celebration::before { inset: 20px 40px 9px; border-radius: 50%; background: #e8f1e7; }
 .kiosk-celebration::after { bottom: 7px; left: calc(50% - 44px); width: 88px; height: 11px; border-radius: 50%; background: #275a4324; }
 .kiosk-celebration-drink { position: absolute; z-index: 1; top: 64px; left: calc(50% - 35px); width: 70px; height: 82px; transform: rotate(-11deg); transform-origin: 50% 88%; }
-.kiosk-celebration-cup { position: absolute; inset: 6px 1px 0; border-radius: 3px 3px 15px 15px; clip-path: polygon(0 0, 100% 0, 86% 100%, 14% 100%); background:
-    radial-gradient(circle at 23% 83%, #56382b 0 3.7px, transparent 4.3px),
-    radial-gradient(circle at 37% 92%, #56382b 0 4.3px, transparent 4.9px),
-    radial-gradient(circle at 47% 76%, #56382b 0 4px, transparent 4.6px),
-    radial-gradient(circle at 53% 88%, #56382b 0 4.2px, transparent 4.8px),
-    radial-gradient(circle at 72% 92%, #56382b 0 4px, transparent 4.6px),
-    radial-gradient(circle at 76% 79%, #56382b 0 4.1px, transparent 4.7px),
+.kiosk-celebration-cup {
+    --pearl-color: #56382b;
+    --celebration-pearls:
+        radial-gradient(circle at 23% 83%, var(--pearl-color) 0 3.7px, transparent 4.3px),
+        radial-gradient(circle at 37% 92%, var(--pearl-color) 0 4.3px, transparent 4.9px),
+        radial-gradient(circle at 47% 76%, var(--pearl-color) 0 4px, transparent 4.6px),
+        radial-gradient(circle at 53% 88%, var(--pearl-color) 0 4.2px, transparent 4.8px),
+        radial-gradient(circle at 72% 92%, var(--pearl-color) 0 4px, transparent 4.6px),
+        radial-gradient(circle at 76% 79%, var(--pearl-color) 0 4.1px, transparent 4.7px);
+    position: absolute; inset: 6px 1px 0; border-radius: 3px 3px 15px 15px; clip-path: polygon(0 0, 100% 0, 86% 100%, 14% 100%); background:
+    var(--celebration-pearls),
     linear-gradient(90deg, #ffffff5c 10%, transparent 12% 86%, #87543338 89%),
     linear-gradient(#ebc799, #c18a60); }
 .kiosk-celebration-cup::after { content: ''; position: absolute; inset: 0 -8px auto; height: 16px; border-radius: 50%; background: #f6d6ad; transform: translateY(-6px); }
